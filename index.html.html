@@ -1,0 +1,3483 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>快樂識字小樂園 - 繁體中文互動學習</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts 圓體字型 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Zen+Maru+Gothic:wght@700;900&display=swap" rel="stylesheet">
+    <!-- 引入 Tone.js 製作無外部依賴的歡樂音效 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- 引入 Canvas Confetti 製作慶祝特效 -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        /* 童趣背景與圓潤字體 */
+        body {
+            font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #FFF6E5 0%, #FFE4E1 50%, #E0F7FA 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 浮動動畫 */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        /* 彈出動畫 */
+        @keyframes popIn {
+            0% { transform: scale(0.85); opacity: 0; }
+            70% { transform: scale(1.05); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-in {
+            animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* 答錯時的輕微搖晃 */
+        @keyframes gentleShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            50% { transform: translateX(8px); }
+            75% { transform: translateX(-4px); }
+        }
+        .shake {
+            animation: gentleShake 0.4s ease-in-out;
+        }
+
+        /* 3D 糖果立體按鈕 */
+        .candy-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.15), 0 8px 15px rgba(0, 0, 0, 0.08);
+        }
+        .candy-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.15), 0 3px 6px rgba(0, 0, 0, 0.08);
+        }
+
+        /* 選項卡片懸停與點擊效果 */
+        .option-card {
+            transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12), 0 10px 20px rgba(0, 0, 0, 0.06);
+        }
+        .option-card:active {
+            transform: translateY(5px) scale(0.98);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12);
+        }
+
+        /* 許可設定視窗內的輸入框正常選取文字 */
+        input, textarea, select {
+            user-select: text;
+        }
+
+        /* 貼紙簿已解鎖與未解鎖樣式 */
+        .sticker-unlocked {
+            background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
+            box-shadow: 0 4px 10px rgba(245, 158, 11, 0.2);
+        }
+        .sticker-locked {
+            background-color: #F8FAFC;
+            opacity: 0.7;
+        }
+
+        /* Token Board 空白格與已貼上貼紙樣式 */
+        .token-slot-empty {
+            background-color: #ffffff;
+            border: 2.5px dashed #cbd5e1;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.05);
+        }
+        .token-slot-filled {
+            background: linear-gradient(135deg, #ffffff 0%, #fef9c3 100%);
+            border: 2.5px solid #f59e0b;
+            box-shadow: 0 3px 6px rgba(245, 158, 11, 0.25);
+        }
+
+        /* 畫面正中心彈出小貼紙動畫（放大至題目方格大小並確保完整在畫面內） */
+        @keyframes tokenPopStamp {
+            0% { transform: scale(0.45) rotate(-10deg); opacity: 0; }
+            65% { transform: scale(1.06) rotate(3deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        .token-pop-center {
+            animation: tokenPopStamp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* 確保飛行動畫圖層永遠不會阻擋任何點擊事件 */
+        #token-fly-overlay {
+            pointer-events: none !important;
+        }
+
+        /* 隱藏的彈出視窗與飛行動畫圖層一律不攔截點擊 */
+        #sticker-modal.hidden,
+        #unlock-modal.hidden,
+        #settings-modal.hidden,
+        #token-fly-overlay.hidden {
+            display: none !important;
+            pointer-events: none !important;
+        }
+
+        #sticker-modal.flex,
+        #unlock-modal.flex,
+        #settings-modal.flex {
+            display: flex !important;
+            pointer-events: auto !important;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between p-3 sm:p-6 text-slate-800">
+
+    <!-- 頂部狀態與導覽欄 -->
+    <header class="w-full max-w-4xl bg-white/95 backdrop-blur-md rounded-3xl p-3 sm:p-4 shadow-lg border-4 border-amber-200 flex flex-wrap items-center justify-between gap-2 z-10">
+        <!-- 遊戲標題 -->
+        <div class="flex items-center gap-2">
+            <span class="text-3xl sm:text-4xl animate-bounce">🎈</span>
+            <div>
+                <h1 class="text-xl sm:text-2xl font-black text-amber-600 tracking-wide">快樂識字小樂園</h1>
+                <p class="text-xs text-slate-500 hidden sm:block">邊玩邊學繁體中文字</p>
+            </div>
+        </div>
+
+        <!-- 積分、連勝、獎勵簿與直接設定按鈕 -->
+        <div class="flex items-center gap-1.5 sm:gap-2.5">
+            <!-- 連勝火苗 -->
+            <div id="streak-badge" class="hidden items-center gap-1 bg-orange-100 text-orange-600 px-2.5 py-1.5 rounded-full font-bold text-xs sm:text-sm border-2 border-orange-300">
+                <span>🔥</span>
+                <span id="streak-count">0</span>連勝
+            </div>
+
+            <!-- 星星總數 -->
+            <div class="flex items-center gap-1 bg-yellow-100 text-yellow-700 px-3 py-1.5 rounded-full font-black text-sm sm:text-base border-2 border-yellow-300 shadow-inner">
+                <span class="text-lg sm:text-xl">⭐</span>
+                <span id="star-count">0</span>
+            </div>
+
+            <!-- 我的獎勵簿按鈕 -->
+            <button type="button" onclick="openStickerModal()" class="candy-btn relative bg-gradient-to-r from-pink-400 to-rose-400 text-white px-3 py-2 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-1 border-2 border-pink-200 cursor-pointer">
+                <span class="text-lg">📒</span>
+                <span class="hidden sm:inline">我的獎勵簿</span>
+                <span id="sticker-badge-count" class="bg-white text-rose-500 text-xs font-black px-1.5 py-0.5 rounded-full">0/12</span>
+            </button>
+
+            <!-- 家長／老師設定按鈕 (無鎖直接進入) -->
+            <button type="button" onclick="openSettingsModal()" class="candy-btn bg-slate-700 hover:bg-slate-800 text-white px-3 py-2 rounded-2xl font-bold text-xs sm:text-sm flex items-center gap-1 border-2 border-slate-500 cursor-pointer" title="家長／老師設定">
+                <span class="text-lg">⚙️</span>
+                <span>設定</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 控制列：模式切換、難度與語音設定 -->
+    <div class="w-full max-w-4xl my-3 flex flex-wrap items-center justify-center sm:justify-between gap-2 z-10">
+        <!-- 遊戲模式切換 -->
+        <div class="flex bg-white/90 p-1.5 rounded-2xl shadow-md border-2 border-sky-200 gap-1">
+            <button type="button" id="mode-pic-btn" onclick="switchMode('picture')" class="px-3.5 py-2 rounded-xl font-bold text-sm sm:text-base transition-all bg-sky-500 text-white shadow cursor-pointer">
+                🖼️ 看圖識字
+            </button>
+            <button type="button" id="mode-rad-btn" onclick="switchMode('radical')" class="px-3.5 py-2 rounded-xl font-bold text-sm sm:text-base transition-all text-slate-600 hover:bg-sky-50 cursor-pointer">
+                🧩 部首找朋友
+            </button>
+        </div>
+
+        <!-- 語言切換 -->
+        <div class="flex flex-wrap items-center justify-center gap-2">
+            <!-- 語音與介面語言切換 (粵語 / 國語 / English) -->
+            <div id="lang-switcher" class="flex bg-white/90 p-1.5 rounded-2xl shadow-md border-2 border-indigo-200 gap-1" role="group" aria-label="選擇遊戲語言">
+                <button type="button" id="lang-btn-yue" onclick="selectLanguage('yue')" class="px-3 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all bg-indigo-500 text-white shadow cursor-pointer">
+                    🗣️ 粵語
+                </button>
+                <button type="button" id="lang-btn-cmn" onclick="selectLanguage('cmn')" class="px-3 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all text-slate-600 hover:bg-indigo-50 cursor-pointer">
+                    🗣️ 國語
+                </button>
+                <button type="button" id="lang-btn-en" onclick="selectLanguage('en')" class="px-3 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all text-slate-600 hover:bg-indigo-50 cursor-pointer">
+                    🔤 English
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主遊戲卡片區 -->
+    <main class="w-full max-w-3xl flex-1 flex flex-col items-center justify-center my-1">
+        <div id="game-card" class="w-full bg-white rounded-[2.5rem] p-4 sm:p-7 shadow-2xl border-8 border-amber-300 flex flex-col items-center relative overflow-hidden">
+            
+            <!-- 視覺化 Token Board（代幣獎勵板） -->
+            <div id="token-board-wrapper" class="w-full mb-4 bg-gradient-to-r from-lime-50 via-emerald-50 to-amber-50 rounded-3xl p-2.5 sm:p-3.5 border-4 border-lime-400 shadow-md">
+                <div class="flex items-center justify-between px-1 mb-2">
+                    <span class="text-xs sm:text-sm font-black text-emerald-800 tracking-wide flex items-center gap-1">
+                        <span>🌟</span> My Token Board 集點板
+                    </span>
+                    <span id="progress-label" class="text-xs sm:text-sm font-black text-amber-700 bg-white/90 px-2.5 py-0.5 rounded-full border border-amber-200">
+                        還差 5 格換大貼紙
+                    </span>
+                </div>
+
+                        <!-- 格網區 + 等號 + 右側大獎預覽框 -->
+                <div class="flex items-center justify-between gap-2 sm:gap-3 bg-white/80 rounded-2xl p-2 sm:p-3 border-2 border-slate-200">
+                    <!-- 左側：動態正方形小貼紙格網 -->
+                    <div id="token-slots-grid" class="flex-1 grid gap-1.5 sm:gap-2 justify-items-center items-center">
+                        <!-- 由 JS 動態生成 1~20 個正方形格位 -->
+                    </div>
+
+                    <!-- 中間：等號 (=) -->
+                    <div class="text-2xl sm:text-3xl font-black text-slate-700 select-none px-0.5">
+                        =
+                    </div>
+
+                    <!-- 右側：大獎預覽框 (Reward Box) -->
+                    <div id="token-reward-box" onclick="openStickerModal()" title="點擊查看我的獎勵簿" class="cursor-pointer flex-shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-b from-sky-50 to-indigo-50 border-4 border-sky-400 shadow-inner flex flex-col items-center justify-center p-1 hover:scale-105 transition-transform overflow-hidden">
+                        <span id="reward-preview-emoji" class="text-2xl sm:text-3xl opacity-90">🐼</span>
+                        <span class="text-[10px] sm:text-xs font-black text-sky-700 leading-tight mt-0.5">Reward</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 題目提示標題與語音按鈕 -->
+            <div class="flex items-center justify-center gap-3 mb-4">
+                <h2 id="question-prompt" class="text-xl sm:text-2xl font-black text-slate-700 text-center">
+                    聽一聽，找出正確的文字！
+                </h2>
+                <button type="button" onclick="speakCurrentQuestion()" class="candy-btn bg-amber-400 hover:bg-amber-500 text-amber-950 p-3 rounded-full flex items-center justify-center border-2 border-amber-200 cursor-pointer" aria-label="聽發音">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 sm:h-7 sm:w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- 題目展示區 (顯示 Emoji、本機上傳照片或部首提示) -->
+            <div id="stimulus-container" onclick="speakCurrentQuestion()" class="cursor-pointer w-full max-w-sm min-h-[175px] sm:min-h-[205px] bg-gradient-to-b from-sky-50 to-blue-100 rounded-3xl border-4 border-sky-200 flex flex-col items-center justify-center p-4 mb-5 shadow-inner hover:scale-[1.02] transition-transform">
+                <!-- 由 JS 動態渲染 -->
+            </div>
+
+            <!-- 溫柔鼓勵/答對回饋訊息區 -->
+            <div id="feedback-banner" class="min-h-[2.5rem] mb-3 flex items-center justify-center px-2">
+                <p id="feedback-text" class="text-lg sm:text-xl font-black text-center transition-all"></p>
+            </div>
+
+            <!-- 選項按鈕區 (動態根據 2、3 或 4 個選項調整排版) -->
+            <div id="options-grid" class="w-full grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <!-- 由 JS 動態生成大按鈕 -->
+            </div>
+
+        </div>
+    </main>
+
+    <!-- 頁尾小提示 -->
+    <footer class="w-full text-center text-xs sm:text-sm text-slate-500 mt-3 font-medium">
+        💡 小貼士：點擊圖片或文字可以再聽一次讀音喔！家長與老師可點擊右上角「⚙️ 設定」自訂題庫、小貼紙與獎勵圖案。
+    </footer>
+
+    <!-- ==========================================
+         彈出視窗 1：我的獎勵簿 (Reward Book Modal)
+         ========================================== -->
+    <div id="sticker-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-40">
+        <div class="bg-white w-full max-w-2xl rounded-[2.5rem] p-6 sm:p-8 border-8 border-pink-300 shadow-2xl pop-in max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-3xl">📒</span>
+                    <h3 class="text-2xl sm:text-3xl font-black text-pink-600">我的獎勵簿</h3>
+                </div>
+                <button type="button" onclick="closeStickerModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 w-10 h-10 rounded-full font-black text-xl flex items-center justify-center cursor-pointer">
+                    ✕
+                </button>
+            </div>
+            <p class="text-sm sm:text-base text-slate-600 mb-4 font-bold">
+                每答對 <span id="sticker-modal-goal-text" class="text-pink-600">5 題</span> 就能解鎖一個獎勵！點擊已解鎖的獎勵可以聽牠／它的名稱喔！
+            </p>
+            
+            <div id="sticker-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-3 sm:gap-4 overflow-y-auto p-2">
+                <!-- 由 JS 渲染 -->
+            </div>
+
+            <div class="mt-6 flex justify-center">
+                <button type="button" onclick="closeStickerModal()" class="candy-btn bg-pink-500 text-white px-8 py-3 rounded-2xl font-black text-lg border-2 border-pink-300 cursor-pointer">
+                    繼續玩遊戲！
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         彈出視窗 2：解鎖新獎勵慶祝視窗
+         ========================================== -->
+    <div id="unlock-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden items-center justify-center p-4 z-40">
+        <div class="bg-gradient-to-b from-yellow-50 to-amber-100 w-full max-w-md rounded-[2.5rem] p-6 sm:p-8 border-8 border-amber-400 shadow-2xl pop-in text-center">
+            <div class="text-4xl mb-2">🎉✨🎊</div>
+            <h3 class="text-2xl sm:text-3xl font-black text-amber-600 mb-2">太棒了！獲得新獎勵！</h3>
+            <p class="text-slate-600 font-bold mb-4">你集滿 Token Board 囉，這是送給你的獎勵：</p>
+            
+            <div class="bg-white w-36 h-36 mx-auto rounded-3xl border-4 border-amber-300 shadow-lg flex flex-col items-center justify-center mb-5 animate-bounce overflow-hidden p-2">
+                <span id="unlocked-emoji" class="text-7xl">🐼</span>
+                <span id="unlocked-name" class="text-sm font-black text-slate-700 mt-1 truncate max-w-full">大熊貓</span>
+            </div>
+
+            <button type="button" onclick="closeUnlockModal()" class="candy-btn w-full bg-gradient-to-r from-amber-400 to-orange-500 text-white py-3.5 rounded-2xl font-black text-xl border-2 border-amber-200 cursor-pointer">
+                收進我的獎勵簿！
+            </button>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         彈出視窗 3：家長／老師教學設定面板
+         ========================================== -->
+    <div id="settings-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden items-center justify-center p-2 sm:p-4 z-40">
+        <div class="bg-white w-full max-w-4xl rounded-[2rem] p-4 sm:p-6 border-8 border-sky-300 shadow-2xl pop-in max-h-[94vh] flex flex-col">
+            
+            <!-- 標題與關閉按鈕 -->
+            <div class="flex items-center justify-between pb-3 border-b-2 border-slate-100">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl sm:text-3xl">⚙️</span>
+                    <div>
+                        <h3 class="text-xl sm:text-2xl font-black text-slate-800">家長／老師教學設定</h3>
+                        <p class="text-xs text-slate-500">調整獎勵題數、選項數量、小貼紙款式、我的獎勵簿圖案與自訂題庫</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeSettingsModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 w-10 h-10 rounded-full font-black text-xl flex items-center justify-center cursor-pointer">
+                    ✕
+                </button>
+            </div>
+
+            <!-- 分頁導覽列 -->
+            <div class="flex flex-wrap gap-1.5 bg-slate-100 p-1.5 rounded-2xl my-3">
+                <button type="button" id="tab-btn-general" onclick="switchSettingsTab('general')" class="flex-1 py-2 px-2.5 rounded-xl font-bold text-xs sm:text-sm bg-sky-500 text-white shadow transition-all cursor-pointer">
+                    🎛️ 規則與選項數
+                </button>
+                <button type="button" id="tab-btn-tokens" onclick="switchSettingsTab('tokens')" class="flex-1 py-2 px-2.5 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-white/60 transition-all cursor-pointer">
+                    🎖️ 自訂小貼紙 (Token)
+                </button>
+                <button type="button" id="tab-btn-rewards" onclick="switchSettingsTab('rewards')" class="flex-1 py-2 px-2.5 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-white/60 transition-all cursor-pointer">
+                    🎁 獎勵簿圖案設定
+                </button>
+                <button type="button" id="tab-btn-words" onclick="switchSettingsTab('words')" class="flex-1 py-2 px-2.5 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-white/60 transition-all cursor-pointer">
+                    🖼️ 學習目標與照片題庫
+                </button>
+            </div>
+
+            <!-- 設定頁面內文捲動區 -->
+            <div class="flex-1 overflow-y-auto pr-1 space-y-5">
+                
+                <!-- 【分頁一】基本規則與選項數量 -->
+                <div id="tab-panel-general" class="space-y-4 p-1">
+                    
+                    <!-- 1. 調整獲得貼紙獎勵所需的答對題數 -->
+                    <div class="bg-amber-50 p-4 rounded-2xl border-2 border-amber-200">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <label class="text-base sm:text-lg font-black text-amber-900">
+                                🎁 1. Token Board 格數（獲得獎勵所需答對題數）
+                            </label>
+                            <span class="bg-amber-200 text-amber-900 px-3 py-1 rounded-full font-black text-sm">
+                                目前設定：<span id="sticker-goal-display">5</span> 題
+                            </span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-amber-700 mb-3">
+                            設定集點板需要貼滿幾張小貼紙才能兌換獎勵並收進「我的獎勵簿」（1 ～ 20 題）。幼兒初學建議設為 2～5 題增加成就感。
+                        </p>
+                        <div class="flex items-center gap-3">
+                            <button type="button" onclick="stepStickerGoal(-1)" class="w-11 h-11 rounded-xl bg-amber-400 hover:bg-amber-500 text-white font-black text-2xl shadow flex items-center justify-center cursor-pointer">-</button>
+                            <input id="setting-sticker-slider" type="range" min="1" max="20" value="5" oninput="syncStickerGoalFromSlider(this.value)" class="flex-1 accent-amber-500 h-3 bg-amber-200 rounded-lg cursor-pointer">
+                            <button type="button" onclick="stepStickerGoal(1)" class="w-11 h-11 rounded-xl bg-amber-400 hover:bg-amber-500 text-white font-black text-2xl shadow flex items-center justify-center cursor-pointer">+</button>
+                        </div>
+                    </div>
+
+                    <!-- 2. 調整每題的選項數目 (2 / 3 / 4 個選項) -->
+                    <div class="bg-sky-50 p-4 rounded-2xl border-2 border-sky-200">
+                        <label class="block text-base sm:text-lg font-black text-sky-900 mb-1">
+                            🔢 2. 每題顯示的選項數目
+                        </label>
+                        <p class="text-xs sm:text-sm text-sky-700 mb-3">
+                            選擇 2 個選項（左右大按鈕，適合幼童）、3 個選項（經典三格）或 4 個選項（2×2 網格進階挑戰）。
+                        </p>
+                        <div class="grid grid-cols-3 gap-3 max-w-md">
+                            <button type="button" onclick="selectOptionCount(2)" data-opt-count="2" class="opt-count-btn py-3 rounded-2xl font-black text-base sm:text-lg border-2 transition-all cursor-pointer">
+                                2 個選項
+                            </button>
+                            <button type="button" onclick="selectOptionCount(3)" data-opt-count="3" class="opt-count-btn py-3 rounded-2xl font-black text-base sm:text-lg border-2 transition-all cursor-pointer">
+                                3 個選項
+                            </button>
+                            <button type="button" onclick="selectOptionCount(4)" data-opt-count="4" class="opt-count-btn py-3 rounded-2xl font-black text-base sm:text-lg border-2 transition-all cursor-pointer">
+                                4 個選項
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 3. 題庫來源篩選 -->
+                    <div class="bg-purple-50 p-4 rounded-2xl border-2 border-purple-200">
+                        <label class="block text-base sm:text-lg font-black text-purple-900 mb-1">
+                            📚 3. 題庫來源範圍
+                        </label>
+                        <p class="text-xs sm:text-sm text-purple-700 mb-3">
+                            可選擇「內建與自訂混合出題」或「只練習自訂題目」。
+                        </p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                            <button type="button" id="filter-mixed-btn" onclick="selectPracticeFilter('mixed')" class="py-3 px-4 rounded-2xl font-black text-sm sm:text-base border-2 transition-all cursor-pointer flex items-center gap-2 text-left">
+                                <span>🌈</span>
+                                <div>
+                                    <div>混合練習（內建＋自訂）</div>
+                                    <div class="text-[11px] font-normal opacity-80">使用所有啟用題目出題</div>
+                                </div>
+                            </button>
+                            <button type="button" id="filter-custom-btn" onclick="selectPracticeFilter('customOnly')" class="py-3 px-4 rounded-2xl font-black text-sm sm:text-base border-2 transition-all cursor-pointer flex items-center gap-2 text-left">
+                                <span id="filter-custom-icon">🎯</span>
+                                <div>
+                                    <div id="filter-custom-title">只練習自訂題目</div>
+                                    <div id="filter-custom-desc" class="text-[11px] font-normal opacity-80">專注練習老師／家長新增的字詞</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 3.5 出題來源 File（指定提取哪個題目 File 出題） -->
+                    <div class="bg-teal-50 p-4 rounded-2xl border-2 border-teal-200 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label for="setting-active-file-select" class="text-base sm:text-lg font-black text-teal-900">
+                                📁 3.5 出題來源 File（指定提取題目）
+                            </label>
+                            <span id="setting-file-item-count" class="bg-teal-200 text-teal-900 px-3 py-0.5 rounded-full font-black text-xs">
+                                包含 24 題
+                            </span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-teal-700">
+                            選擇要從哪一個題目 File 提取題目進行遊戲；「全部題目」會涵蓋所有題庫項目。
+                        </p>
+                        <select id="setting-active-file-select" onchange="selectActiveQuestionFile(this.value, true)" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-teal-300 font-black text-sm text-slate-800 bg-white focus:border-teal-500 outline-none cursor-pointer">
+                            <!-- 由 JS 動態渲染 File 清單 -->
+                        </select>
+                    </div>
+
+                    <!-- 4. 題目提示語微調 -->
+                    <div class="bg-emerald-50 p-4 rounded-2xl border-2 border-emerald-200 space-y-3">
+                        <label class="block text-base sm:text-lg font-black text-emerald-950">
+                            💬 4. 題目提示語微調（選填）
+                        </label>
+                        <div>
+                            <label for="setting-prompt-pic" class="block text-xs font-black text-emerald-900 mb-1">
+                                看圖識字提示語
+                            </label>
+                            <input id="setting-prompt-pic" type="text" maxlength="40" class="w-full px-3 py-2 rounded-xl border-2 border-emerald-300 font-bold text-sm text-slate-800 bg-white focus:border-emerald-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="setting-prompt-rad" class="block text-xs font-black text-emerald-900 mb-1">
+                                部首找朋友提示語
+                            </label>
+                            <input id="setting-prompt-rad" type="text" maxlength="40" class="w-full px-3 py-2 rounded-xl border-2 border-emerald-300 font-bold text-sm text-slate-800 bg-white focus:border-emerald-500 outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 【分頁二】小貼紙 (Token) 池設定 (1~10 款 Emoji 或本機照片) -->
+                <div id="tab-panel-tokens" class="hidden space-y-4 p-1">
+                    <div class="bg-amber-50 p-4 rounded-2xl border-2 border-amber-200 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h4 class="font-black text-amber-950 text-base sm:text-lg flex items-center gap-1.5">
+                                    <span>🎖️</span> 自訂 Token 小貼紙池（最多 10 款，答對時隨機出現）
+                                </h4>
+                                <p class="text-xs text-amber-800">
+                                    可自由點選下方可愛圖示、輸入任意 Emoji，或一次批量上傳多張本機照片作為小貼紙（自動裁切壓縮為正方形）。
+                                </p>
+                            </div>
+                            <span class="bg-amber-200 text-amber-950 px-3 py-1 rounded-full font-black text-xs sm:text-sm">
+                                已設定：<span id="token-pool-count">5</span> / 10 款
+                            </span>
+                        </div>
+
+                        <!-- 快速主題預設包與批量上傳 -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-xs font-black text-amber-900">預設款式：</span>
+                                <button type="button" onclick="applyTokenPreset('stars')" class="bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-xs shadow-sm cursor-pointer">
+                                    ⭐ 經典星星讚賞
+                                </button>
+                                <button type="button" onclick="applyTokenPreset('kids')" class="bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-xs shadow-sm cursor-pointer">
+                                    🧒 可愛人像表情
+                                </button>
+                                <button type="button" onclick="applyTokenPreset('dinoVehicles')" class="bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-xs shadow-sm cursor-pointer">
+                                    🦖 恐龍與交通工具
+                                </button>
+                            </div>
+
+                            <!-- 支援一次選擇多張本機照片加入 Token 池 -->
+                            <label class="cursor-pointer bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black py-2 px-3.5 rounded-xl shadow flex items-center gap-1.5 transition-colors">
+                                <span>📸 批量上傳本機照片</span>
+                                <input type="file" accept="image/*" multiple onchange="handleMultiTokenPhotoUpload(event)" class="hidden">
+                            </label>
+                        </div>
+
+                        <!-- 常用 Emoji 快速點選盤 -->
+                        <div class="bg-white p-3 rounded-xl border border-amber-200">
+                            <div class="text-xs font-bold text-slate-600 mb-2 flex items-center justify-between">
+                                <span>🎨 點擊下方圖示，套用至目前選取的小貼紙格（第 <span id="active-token-slot-label" class="text-sky-600 font-black">1</span> 款）：</span>
+                            </div>
+                            <div id="token-emoji-palette" class="flex flex-wrap gap-1.5">
+                                <!-- 由 JS 渲染常用卡通 Emoji -->
+                            </div>
+                        </div>
+
+                        <!-- 目前 Token 池卡片清單 (1 ~ 10 款) -->
+                        <div id="token-pool-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+                            <!-- 由 JS 動態渲染 -->
+                        </div>
+
+                        <!-- 新增款式與恢復預設按鈕 -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" id="add-token-btn" onclick="addTokenToPool()" class="candy-btn bg-emerald-500 hover:bg-emerald-600 text-white font-black py-2 px-4 rounded-xl text-xs sm:text-sm border-2 border-emerald-300 flex items-center gap-1 cursor-pointer">
+                                    <span>➕</span> 新增一款小貼紙（上限 10 款）
+                                </button>
+                                <button type="button" onclick="applyTokenPreset('stars')" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold py-2 px-3 rounded-xl text-xs cursor-pointer">
+                                    🔄 恢復預設小貼紙
+                                </button>
+                            </div>
+                            <div class="text-xs font-bold text-slate-500">
+                                💾 空間使用：<span id="token-storage-usage-text" class="text-sky-600">計算中...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 【分頁二點五】我的獎勵簿 Reward 圖案自訂與圖片上載 -->
+                <div id="tab-panel-rewards" class="hidden space-y-4 p-1">
+                    <div class="bg-rose-50 p-4 rounded-2xl border-2 border-rose-200 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h4 class="font-black text-rose-950 text-base sm:text-lg flex items-center gap-1.5">
+                                    <span>🎁</span> 「我的獎勵簿」Reward 圖案選擇與上載
+                                </h4>
+                                <p class="text-xs text-rose-800">
+                                    可從預設圖案包切換、自訂各個獎勵格的圖案／名稱，或直接上載本機圖片作為「我的獎勵簿」及 Token Board 右側 Reward 顯示圖案。
+                                </p>
+                            </div>
+                            <span class="bg-rose-200 text-rose-950 px-3 py-1 rounded-full font-black text-xs sm:text-sm">
+                                獎勵數量：<span id="reward-pool-count">12</span> 個
+                            </span>
+                        </div>
+
+                        <!-- 預設獎勵風格包 + 上載本機圖片按鈕 -->
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-xs font-black text-rose-900">圖案風格包：</span>
+                                <button type="button" onclick="applyRewardPreset('animals')" class="bg-white hover:bg-rose-100 text-rose-900 border border-rose-300 px-2.5 py-1.5 rounded-xl font-bold text-xs shadow-sm cursor-pointer">
+                                    🐼 可愛動物
+                                </button>
+                                <button type="button" onclick="applyRewardPreset('trophies')" class="bg-white hover:bg-rose-100 text-rose-900 border border-rose-300 px-2.5 py-1.5 rounded-xl font-bold text-xs shadow-sm cursor-pointer">
+                                    🏆 獎盃皇冠星星
+                                </button>
+                                <button type="button" onclick="applyRewardPreset('treats')" class="bg-white hover:bg-rose-100 text-rose-900 border border-rose-300 px-2.5 py-1.5 rounded-xl font-bold text-xs shadow-sm cursor-pointer">
+                                    🧁 甜品彩虹火箭
+                                </button>
+                            </div>
+
+                            <label class="cursor-pointer bg-rose-600 hover:bg-rose-700 text-white text-xs font-black py-2 px-3.5 rounded-xl shadow flex items-center gap-1.5 transition-colors">
+                                <span>📤 上載本機 Reward 圖片</span>
+                                <input type="file" accept="image/*" multiple onchange="handleRewardPhotoUpload(event)" class="hidden">
+                            </label>
+                        </div>
+
+                        <!-- 常用 Reward 圖示快速點選盤 -->
+                        <div class="bg-white p-3 rounded-xl border border-rose-200">
+                            <div class="text-xs font-bold text-slate-600 mb-2">
+                                🎨 點擊下方圖案，套用至目前選取的獎勵格（第 <span id="active-reward-slot-label" class="text-rose-600 font-black">1</span> 格）：
+                            </div>
+                            <div id="reward-emoji-palette" class="flex flex-wrap gap-1.5">
+                                <!-- 由 JS 渲染 -->
+                            </div>
+                        </div>
+
+                        <!-- 獎勵清單卡片區 -->
+                        <div id="reward-pool-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                            <!-- 由 JS 動態渲染 -->
+                        </div>
+
+                        <!-- 新增／還原按鈕 -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" id="add-reward-btn" onclick="addRewardItem()" class="candy-btn bg-emerald-500 hover:bg-emerald-600 text-white font-black py-2 px-4 rounded-xl text-xs sm:text-sm border-2 border-emerald-300 flex items-center gap-1 cursor-pointer">
+                                    <span>➕</span> 新增獎勵格（上限 16 個）
+                                </button>
+                                <button type="button" onclick="applyRewardPreset('animals')" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold py-2 px-3 rounded-xl text-xs cursor-pointer">
+                                    🔄 恢復預設獎勵
+                                </button>
+                            </div>
+                            <div class="text-xs font-bold text-slate-500">
+                                💾 空間使用：<span id="reward-storage-usage-text" class="text-sky-600">計算中...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 【分頁三】學習目標字詞、本機照片上傳與干擾選項管理 -->
+                <div id="tab-panel-words" class="hidden space-y-4 p-1">
+                    
+                    <!-- 新增／編輯學習目標表單卡片 -->
+                    <div id="word-editor-box" class="bg-indigo-50 p-4 rounded-2xl border-2 border-indigo-200 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h4 id="editor-form-title" class="font-black text-indigo-950 text-base sm:text-lg flex items-center gap-1.5">
+                                <span>➕</span> 新增學習目標（支援上傳本機照片與指定干擾項）
+                            </h4>
+                            <button type="button" id="cancel-edit-btn" onclick="resetWordEditorForm()" class="hidden text-xs font-bold bg-white text-slate-600 px-3 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 cursor-pointer">
+                                取消編輯
+                            </button>
+                        </div>
+
+                        <input type="hidden" id="edit-item-id" value="">
+
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                            <!-- 左側：圖片預覽與本機照片上傳 / Emoji 輸入 -->
+                            <div class="md:col-span-4 bg-white p-3 rounded-2xl border-2 border-indigo-100 flex flex-col items-center">
+                                <div id="editor-image-preview" class="w-24 h-24 rounded-2xl bg-sky-50 border-2 border-dashed border-sky-300 flex items-center justify-center overflow-hidden mb-2">
+                                    <span class="text-5xl">🌟</span>
+                                </div>
+                                
+                                <!-- 上傳本機照片按鈕 -->
+                                <label class="w-full cursor-pointer bg-sky-500 hover:bg-sky-600 text-white text-xs font-black py-2 px-3 rounded-xl text-center shadow transition-colors mb-2 flex items-center justify-center gap-1">
+                                    <span>📷 上傳本機照片</span>
+                                    <input type="file" id="editor-photo-input" accept="image/*" onchange="handleLocalPhotoUpload(event)" class="hidden">
+                                </label>
+
+                                <!-- 或是輸入 Emoji 表情符號 -->
+                                <div class="w-full flex items-center gap-1.5">
+                                    <span class="text-xs font-bold text-slate-500 whitespace-nowrap">或圖示:</span>
+                                    <input id="editor-emoji-input" type="text" maxlength="4" value="🌟" oninput="handleEmojiInput(this.value)" placeholder="如 🍎" class="w-full px-2 py-1 text-center text-lg border border-slate-300 rounded-lg font-bold">
+                                </div>
+                            </div>
+
+                            <!-- 右側：目標文字與指定錯誤選項 -->
+                            <div class="md:col-span-8 space-y-3">
+                                <div>
+                                    <label class="block text-xs font-black text-indigo-900 mb-1">
+                                        學習目標文字（正確答案）<span class="text-rose-500">*</span>
+                                    </label>
+                                    <input id="editor-target-word" type="text" maxlength="8" placeholder="例如：大、蘋果、媽媽" class="w-full px-3 py-2 rounded-xl border-2 border-indigo-300 font-black text-base text-slate-800 bg-white focus:border-indigo-500 outline-none">
+                                </div>
+
+                                <!-- 指定錯誤選項詞語 (最多 3 個干擾項) -->
+                                <div class="bg-white p-3 rounded-xl border border-indigo-200">
+                                    <label class="block text-xs font-black text-rose-700 mb-1">
+                                        🔀 指定錯誤選項詞語（選填，最多 3 個，例如形近字：太、犬、天）
+                                    </label>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <input id="editor-dist-1" type="text" maxlength="8" placeholder="錯誤選項 1" class="px-2.5 py-1.5 rounded-lg border-2 border-rose-200 font-bold text-sm text-center bg-rose-50/40 focus:bg-white focus:border-rose-400 outline-none">
+                                        <input id="editor-dist-2" type="text" maxlength="8" placeholder="錯誤選項 2" class="px-2.5 py-1.5 rounded-lg border-2 border-rose-200 font-bold text-sm text-center bg-rose-50/40 focus:bg-white focus:border-rose-400 outline-none">
+                                        <input id="editor-dist-3" type="text" maxlength="8" placeholder="錯誤選項 3" class="px-2.5 py-1.5 rounded-lg border-2 border-rose-200 font-bold text-sm text-center bg-rose-50/40 focus:bg-white focus:border-rose-400 outline-none">
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-1">
+                                        💡 若留空或數量不足「每題選項數目」，系統會自動從題庫中隨機抽取其他詞語補滿。
+                                    </p>
+                                </div>
+
+                                <div class="flex items-center justify-between gap-2">
+                                    <span id="editor-inline-msg" class="text-xs font-bold text-rose-600"></span>
+                                    <button type="button" onclick="saveWordItemFromEditor()" class="candy-btn bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-6 rounded-xl text-sm sm:text-base border-2 border-indigo-300 cursor-pointer">
+                                        ✅ 加入／更新此題目
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 儲存空間使用量與題庫列表標題 -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                        <h4 class="font-black text-slate-800 text-sm sm:text-base">
+                            📋 題庫列表（可自由將題目加入不同 File，並點擊「編輯」修改）
+                        </h4>
+                        <div class="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
+                            💾 本地儲存空間使用：<span id="storage-usage-text" class="text-sky-600">計算中...</span>
+                        </div>
+                    </div>
+
+                    <!-- File 分類管理與篩選列 -->
+                    <div class="bg-teal-50/90 p-3.5 rounded-2xl border-2 border-teal-200 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs sm:text-sm font-black text-teal-900 flex items-center gap-1.5">
+                                <span>📂</span> 題目 File 管理（建立、重新命名或篩選查看）
+                            </span>
+                            <div class="flex items-center gap-1.5">
+                                <input id="new-question-file-name" type="text" maxlength="20" placeholder="新 File 名稱，例如：生果" class="px-2.5 py-1.5 rounded-xl border-2 border-teal-300 text-xs sm:text-sm font-bold text-slate-800 bg-white focus:border-teal-500 outline-none">
+                                <button type="button" onclick="createQuestionFile()" class="bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-black px-3 py-1.5 rounded-xl shadow cursor-pointer">
+                                    ➕ 新增 File
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-teal-200/70">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-xs font-bold text-teal-800">檢視列表：</span>
+                                <select id="bank-list-file-filter" onchange="renderWordBankList()" class="px-2.5 py-1 rounded-xl border border-teal-300 text-xs font-black text-teal-950 bg-white cursor-pointer">
+                                    <!-- 由 JS 動態渲染 -->
+                                </select>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="renameSelectedBankFile()" class="bg-white hover:bg-teal-100 text-teal-800 border border-teal-300 text-xs font-bold px-2.5 py-1 rounded-lg cursor-pointer">
+                                    ✏️ 重新命名
+                                </button>
+                                <button type="button" onclick="deleteSelectedBankFile()" class="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold px-2.5 py-1 rounded-lg cursor-pointer">
+                                    🗑️ 刪除自訂 File
+                                </button>
+                            </div>
+                        </div>
+                        <p id="file-manager-inline-msg" class="text-xs font-bold text-rose-600"></p>
+                    </div>
+
+                    <!-- 題庫卡片清單 -->
+                    <div id="word-bank-list" class="space-y-2.5 max-h-[320px] overflow-y-auto pr-1">
+                        <!-- 由 JS 動態渲染 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 底部操作按鈕列 -->
+            <div class="pt-3 mt-3 border-t-2 border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="resetAllSettingsToDefault()" class="px-4 py-2 rounded-xl font-bold text-xs sm:text-sm bg-slate-200 hover:bg-slate-300 text-slate-700 transition-colors cursor-pointer">
+                        🔄 恢復預設題庫與設定
+                    </button>
+                    <span id="settings-save-status-badge" class="text-xs font-black px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        ✅ 設定已同步
+                    </span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl font-bold text-sm bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer">
+                        取消
+                    </button>
+                    <button type="button" onclick="applyAndSaveAllSettings()" class="candy-btn px-6 py-2.5 rounded-xl font-black text-sm sm:text-base bg-gradient-to-r from-sky-500 to-blue-600 text-white border-2 border-sky-300 cursor-pointer">
+                        💾 儲存並套用設定
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         彈出飛行動畫圖層：答對時小貼紙在畫面正中心彈出並飛入 Token Board
+         (設定 pointer-events: none 確保永遠不會阻擋點擊)
+         ========================================== -->
+    <div id="token-fly-overlay" class="fixed inset-0 pointer-events-none z-50 hidden"></div>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. 內建預設資料庫 (繁體中文詞彙、部首、貼紙)
+         * ==========================================
+         */
+        const builtinPictureItems = [
+            { id: 'b1', isCustom: false, emoji: '🍎', imageData: null, single: '果', word: '蘋果', enWord: 'Apple', files: ['daily'], distractors: ['香蕉', '西瓜', '葡萄'] },
+            { id: 'b2', isCustom: false, emoji: '☀️', imageData: null, single: '日', word: '太陽', enWord: 'Sun', files: ['daily'], distractors: ['月亮', '星星', '白雲'] },
+            { id: 'b3', isCustom: false, emoji: '🐱', imageData: null, single: '貓', word: '小貓', enWord: 'Kitten', files: ['animals_transport'], distractors: ['小狗', '小鳥', '小魚'] },
+            { id: 'b4', isCustom: false, emoji: '🚗', imageData: null, single: '車', word: '汽車', enWord: 'Car', files: ['animals_transport'], distractors: ['輪船', '飛機', '火車'] },
+            { id: 'b5', isCustom: false, emoji: '☂️', imageData: null, single: '傘', word: '雨傘', enWord: 'Umbrella', files: ['daily'], distractors: ['雨衣', '帽子', '鞋子'] },
+            { id: 'b6', isCustom: false, emoji: '⭐', imageData: null, single: '星', word: '星星', enWord: 'Star', files: ['daily'], distractors: ['月亮', '太陽', '白雲'] },
+            { id: 'b7', isCustom: false, emoji: '🌸', imageData: null, single: '花', word: '花朵', enWord: 'Flower', files: ['daily'], distractors: ['小草', '大樹', '樹葉'] },
+            { id: 'b8', isCustom: false, emoji: '🐟', imageData: null, single: '魚', word: '小魚', enWord: 'Little Fish', files: ['animals_transport'], distractors: ['小蝦', '螃蟹', '小鳥'] },
+            { id: 'b9', isCustom: false, emoji: '📖', imageData: null, single: '書', word: '書本', enWord: 'Book', files: ['daily'], distractors: ['鉛筆', '畫紙', '書包'] },
+            { id: 'b10', isCustom: false, emoji: '🏠', imageData: null, single: '屋', word: '房子', enWord: 'House', files: ['daily'], distractors: ['學校', '公園', '醫院'] },
+            { id: 'b11', isCustom: false, emoji: '🌙', imageData: null, single: '月', word: '月亮', enWord: 'Moon', files: ['daily'], distractors: [] },
+            { id: 'b12', isCustom: false, emoji: '🌳', imageData: null, single: '樹', word: '大樹', enWord: 'Big Tree', files: ['daily'], distractors: [] },
+            { id: 'b13', isCustom: false, emoji: '🐦', imageData: null, single: '鳥', word: '小鳥', enWord: 'Little Bird', files: ['animals_transport'], distractors: [] },
+            { id: 'b14', isCustom: false, emoji: '🎂', imageData: null, single: '糕', word: '蛋糕', enWord: 'Cake', files: ['daily'], distractors: [] },
+            { id: 'b15', isCustom: false, emoji: '⚽', imageData: null, single: '球', word: '足球', enWord: 'Football', files: ['daily'], distractors: [] },
+            { id: 'b16', isCustom: false, emoji: '🐶', imageData: null, single: '狗', word: '小狗', enWord: 'Puppy', files: ['animals_transport'], distractors: [] },
+            { id: 'b17', isCustom: false, emoji: '🍌', imageData: null, single: '蕉', word: '香蕉', enWord: 'Banana', files: ['daily'], distractors: [] },
+            { id: 'b18', isCustom: false, emoji: '☁️', imageData: null, single: '雲', word: '白雲', enWord: 'Cloud', files: ['daily'], distractors: [] },
+            { id: 'b19', isCustom: false, emoji: '🚢', imageData: null, single: '船', word: '輪船', enWord: 'Ship', files: ['animals_transport'], distractors: [] },
+            { id: 'b20', isCustom: false, emoji: '👟', imageData: null, single: '鞋', word: '鞋子', enWord: 'Shoes', files: ['daily'], distractors: [] },
+            { id: 'b21', isCustom: false, emoji: '🦋', imageData: null, single: '蝶', word: '蝴蝶', enWord: 'Butterfly', files: ['animals_transport'], distractors: [] },
+            { id: 'b22', isCustom: false, emoji: '🍉', imageData: null, single: '瓜', word: '西瓜', enWord: 'Watermelon', files: ['daily'], distractors: [] },
+            { id: 'b23', isCustom: false, emoji: '✈️', imageData: null, single: '機', word: '飛機', enWord: 'Airplane', files: ['animals_transport'], distractors: [] },
+            { id: 'b24', isCustom: false, emoji: '🐘', imageData: null, single: '象', word: '大象', enWord: 'Elephant', files: ['animals_transport'], distractors: [] }
+        ];
+
+        const defaultQuestionFiles = [
+            { id: 'all', name: '全部題目', isSystem: true },
+            { id: 'daily', name: '日常物品', isSystem: false },
+            { id: 'animals_transport', name: '動物與交通', isSystem: false }
+        ];
+
+        // 部首找朋友題庫（含英文名稱與意思提示）
+        const radicalDatabase = [
+            { radical: '氵', name: '三點水', enName: 'Three-Dot Water Radical', hint: '與「水」有關的字', enHint: 'Characters related to water', icon: '💧', correctChars: ['河', '海', '洗', '游', '汁', '湖', '波'], distractors: ['林', '花', '吃', '打', '媽', '跑', '晴', '飯'] },
+            { radical: '木', name: '木字旁', enName: 'Tree Radical', hint: '與「樹木、木材」有關的字', enHint: 'Characters related to trees or wood', icon: '🌳', correctChars: ['林', '森', '樹', '橋', '椅', '桌', '桃'], distractors: ['河', '草', '唱', '拍', '妹', '跳', '明', '餅'] },
+            { radical: '口', name: '口字旁', enName: 'Mouth Radical', hint: '與「嘴巴、說話、吃喝」有關的字', enHint: 'Characters related to mouth, speech, or eating', icon: '👄', correctChars: ['吃', '喝', '唱', '吹', '叫', '咬', '吐'], distractors: ['海', '桌', '花', '抱', '姐', '踢', '星', '麵'] },
+            { radical: '艹', name: '草字頭', enName: 'Grass Radical', hint: '與「花草、植物」有關的字', enHint: 'Characters related to grass or plants', icon: '🌿', correctChars: ['花', '草', '菜', '茶', '葉', '芽', '蓮'], distractors: ['洗', '橋', '喝', '拉', '奶', '路', '時', '糖'] },
+            { radical: '扌', name: '提手旁', enName: 'Hand Radical', hint: '與「手的動作」有關的字', enHint: 'Characters related to hand actions', icon: '✋', correctChars: ['打', '拍', '抱', '拉', '推', '捉', '掃'], distractors: ['游', '森', '吹', '菜', '姑', '跟', '晚', '粥'] },
+            { radical: '女', name: '女字旁', enName: 'Woman Radical', hint: '與「女性、家人」有關的字', enHint: 'Characters related to women or family', icon: '👩', correctChars: ['媽', '姐', '妹', '奶', '姑', '姨', '好'], distractors: ['湖', '椅', '叫', '葉', '推', '踩', '早', '米'] },
+            { radical: '⻊', name: '足字旁', enName: 'Foot Radical', hint: '與「腳、走路、跳躍」有關的字', enHint: 'Characters related to feet, walking, or jumping', icon: '🦶', correctChars: ['跑', '跳', '踢', '踩', '路', '跟', '踏'], distractors: ['波', '桃', '咬', '芽', '掃', '姨', '晴', '魚'] },
+            { radical: '日', name: '日字旁', enName: 'Sun / Day Radical', hint: '與「太陽、時間」有關的字', enHint: 'Characters related to sun or time', icon: '☀️', correctChars: ['晴', '明', '早', '晚', '時', '星', '春'], distractors: ['汁', '林', '唱', '蓮', '捉', '好', '跑', '鳥'] }
+        ];
+
+        // 12個可收集的可愛動物貼紙（含粵語、國語與英文名稱）
+        const animalStickers = [
+            { id: 1, emoji: '🐼', name: '大熊貓', enName: 'Giant Panda' },
+            { id: 2, emoji: '🐰', name: '小白兔', enName: 'Little Bunny' },
+            { id: 3, emoji: '🦁', name: '小獅子', enName: 'Little Lion' },
+            { id: 4, emoji: '🐨', name: '無尾熊', enName: 'Koala' },
+            { id: 5, emoji: '🦊', name: '小狐狸', enName: 'Little Fox' },
+            { id: 6, emoji: '🐧', name: '小企鵝', enName: 'Little Penguin' },
+            { id: 7, emoji: '🐸', name: '小青蛙', enName: 'Little Frog' },
+            { id: 8, emoji: '🦄', name: '獨角獸', enName: 'Unicorn' },
+            { id: 9, emoji: '🐯', name: '小老虎', enName: 'Little Tiger' },
+            { id: 10, emoji: '🐵', name: '小猴子', enName: 'Little Monkey' },
+            { id: 11, emoji: '🦉', name: '貓頭鷹', enName: 'Owl' },
+            { id: 12, emoji: '🐳', name: '大鯨魚', enName: 'Big Whale' }
+        ];
+
+        const rewardPresets = {
+            animals: JSON.parse(JSON.stringify(animalStickers.map(s => ({
+                id: s.id,
+                emoji: s.emoji,
+                imageData: null,
+                name: s.name,
+                enName: s.enName
+            })))),
+            trophies: [
+                { id: 1, emoji: '🏆', imageData: null, name: '冠軍獎盃', enName: 'Champion Trophy' },
+                { id: 2, emoji: '👑', imageData: null, name: '閃亮皇冠', enName: 'Golden Crown' },
+                { id: 3, emoji: '🌟', imageData: null, name: '超級星星', enName: 'Super Star' },
+                { id: 4, emoji: '🥇', imageData: null, name: '金牌獎章', enName: 'Gold Medal' },
+                { id: 5, emoji: '💎', imageData: null, name: '璀璨寶石', enName: 'Sparkling Gem' },
+                { id: 6, emoji: '🎖️', imageData: null, name: '榮譽勳章', enName: 'Honor Medal' },
+                { id: 7, emoji: '🌈', imageData: null, name: '幸運彩虹', enName: 'Lucky Rainbow' },
+                { id: 8, emoji: '💖', imageData: null, name: '愛心獎勵', enName: 'Heart Reward' },
+                { id: 9, emoji: '🎈', imageData: null, name: '歡樂氣球', enName: 'Party Balloon' },
+                { id: 10, emoji: '🎀', imageData: null, name: '禮物絲帶', enName: 'Gift Ribbon' },
+                { id: 11, emoji: '🪄', imageData: null, name: '魔法棒', enName: 'Magic Wand' },
+                { id: 12, emoji: '🌞', imageData: null, name: '陽光笑臉', enName: 'Sunny Smile' }
+            ],
+            treats: [
+                { id: 1, emoji: '🧁', imageData: null, name: '杯子蛋糕', enName: 'Cupcake' },
+                { id: 2, emoji: '🍦', imageData: null, name: '甜筒雪糕', enName: 'Ice Cream' },
+                { id: 3, emoji: '🍩', imageData: null, name: '甜甜圈', enName: 'Donut' },
+                { id: 4, emoji: '🍓', imageData: null, name: '香甜士多啤梨', enName: 'Strawberry' },
+                { id: 5, emoji: '🚀', imageData: null, name: '太空火箭', enName: 'Space Rocket' },
+                { id: 6, emoji: '🛸', imageData: null, name: '飛碟小艇', enName: 'Flying Saucer' },
+                { id: 7, emoji: '🎠', imageData: null, name: '旋轉木馬', enName: 'Carousel' },
+                { id: 8, emoji: '🍭', imageData: null, name: '彩虹波板糖', enName: 'Lollipop' },
+                { id: 9, emoji: '🧸', imageData: null, name: '泰迪熊公仔', enName: 'Teddy Bear' },
+                { id: 10, emoji: '🎨', imageData: null, name: '畫板調色盤', enName: 'Art Palette' },
+                { id: 11, emoji: '🧩', imageData: null, name: '益智拼圖', enName: 'Puzzle Piece' },
+                { id: 12, emoji: '🎁', imageData: null, name: '驚喜禮物盒', enName: 'Surprise Gift' }
+            ]
+        };
+
+        const quickRewardEmojis = [
+            '🐼', '🐰', '🦁', '🐨', '🦊', '🐧', '🐸', '🦄', '🐯', '🐵', '🦉', '🐳',
+            '🏆', '👑', '🌟', '🥇', '💎', '🎖️', '🌈', '💖', '🧁', '🍦', '🍩', '🚀'
+        ];
+
+        // 小貼紙 (Token) 預設款式包（最多 10 款，答對時隨機出現）
+        const tokenPresets = {
+            stars: [
+                { id: 'tk_star_1', emoji: '⭐', imageData: null },
+                { id: 'tk_star_2', emoji: '🌟', imageData: null },
+                { id: 'tk_star_3', emoji: '🏅', imageData: null },
+                { id: 'tk_star_4', emoji: '😊', imageData: null },
+                { id: 'tk_star_5', emoji: '👍', imageData: null }
+            ],
+            kids: [
+                { id: 'tk_kid_1', emoji: '👦', imageData: null },
+                { id: 'tk_kid_2', emoji: '👧', imageData: null },
+                { id: 'tk_kid_3', emoji: '🧒', imageData: null },
+                { id: 'tk_kid_4', emoji: '😄', imageData: null },
+                { id: 'tk_kid_5', emoji: '🥳', imageData: null },
+                { id: 'tk_kid_6', emoji: '🤩', imageData: null }
+            ],
+            dinoVehicles: [
+                { id: 'tk_dv_1', emoji: '🦖', imageData: null },
+                { id: 'tk_dv_2', emoji: '🦕', imageData: null },
+                { id: 'tk_dv_3', emoji: '🚀', imageData: null },
+                { id: 'tk_dv_4', emoji: '🚗', imageData: null },
+                { id: 'tk_dv_5', emoji: '🚂', imageData: null },
+                { id: 'tk_dv_6', emoji: '✈️', imageData: null }
+            ]
+        };
+
+        /**
+         * ==========================================
+         * 2. 設定與遊戲狀態管理
+         * ==========================================
+         */
+        const defaultSettings = {
+            stickerGoal: 5,               // 獲得貼紙所需的答對題數 (1~20)
+            optionCount: 3,               // 每題的選項數目 (2, 3 或 4，預設 3)
+            practiceFilter: 'mixed',      // 'mixed' (內建+自訂) | 'customOnly' (只練習自訂題目)
+            activeFileId: 'all',          // 目前出題提取來源的 File ID ('all' 代表全部題目)
+            questionFiles: JSON.parse(JSON.stringify(defaultQuestionFiles)),
+            promptPicture: '聽一聽，找出正確的文字！',
+            promptRadical: '哪個字是它的好朋友？',
+            tokenPool: JSON.parse(JSON.stringify(tokenPresets.stars)), // 1~10 款可隨機出現的小貼紙
+            rewardPool: JSON.parse(JSON.stringify(rewardPresets.animals)), // 「我的獎勵簿」可自訂/上載圖片的獎勵池
+            items: JSON.parse(JSON.stringify(builtinPictureItems))
+        };
+
+        let appSettings = JSON.parse(JSON.stringify(defaultSettings));
+
+        let gameState = {
+            mode: 'picture',              // 'picture' | 'radical'
+            lang: 'yue',                  // 'yue' | 'cmn' | 'en'
+            stars: 0,
+            streak: 0,
+            correctSinceLastSticker: 0,
+            boardTokens: [],
+            unlockedStickers: [],
+            currentQuestion: null,
+            lastItemId: null,
+            isTransitioning: false,
+            settings: null
+        };
+        gameState.settings = appSettings;
+
+        const STORAGE_KEYS = {
+            settings: 'happyChineseKidsSettings_v2',
+            progress: 'happyChineseKidsProgress_v2',
+            items: 'happyChineseKidsItems_v2',
+            files: 'happyChineseKidsFiles_v2',
+            tokens: 'happyChineseKidsTokens_v2',
+            rewards: 'happyChineseKidsRewards_v2'
+        };
+
+        const quickTokenEmojis = [
+            '⭐', '🌟', '🏅', '😊', '👍', '🎉', '💖', '🌈', '👦', '👧',
+            '🧒', '😄', '🥳', '🤩', '🦖', '🦕', '🚀', '🚗', '🚂', '✈️'
+        ];
+
+        const localeStrings = {
+            yue: {
+                tokenBoardTitle: '🌟 My Token Board 集點板',
+                remainingSlots: (n) => `還差 ${n} 格換獎勵`,
+                rewardFull: '集滿啦！準備領取獎勵！',
+                defaultPromptPic: '聽一聽，找出正確的文字！',
+                defaultPromptRad: '哪個字是它的好朋友？',
+                tapPhotoHint: '🔊 點擊照片再聽一次',
+                tapEmojiHint: '🔊 點擊圖案再聽一次',
+                tapRadicalHint: '🔊 點擊部首再聽一次',
+                tapChoiceLabel: '🔊 點擊聽讀音',
+                praises: ['叻叻！答啱啦！🎉', '好勁呀！你搵到啦！🌟', '太棒啦！繼續加油！👏', '嘩！完全正確！💖', '聰明仔／聰明女，啱晒！🏆'],
+                encouragements: ['差少少啫，再試一次啦！💪', '唔緊要，聽清楚再揀過！👂', '加油呀，你一定得嘅！🌈', '再睇清楚啲字形，試多次！👀'],
+                noCantoneseNotice: '⚠️ 呢部裝置未安裝廣東話（粵語）語音，暫時未能播放粵語朗讀。',
+                langSwitchedNotice: '已切換為粵語'
+            },
+            cmn: {
+                tokenBoardTitle: '🌟 My Token Board 集點板',
+                remainingSlots: (n) => `還差 ${n} 格換獎勵`,
+                rewardFull: '集滿了！準備領取獎勵！',
+                defaultPromptPic: '聽一聽，找出正確的文字！',
+                defaultPromptRad: '哪個字是它的好朋友？',
+                tapPhotoHint: '🔊 點擊照片再聽一次',
+                tapEmojiHint: '🔊 點擊圖案再聽一次',
+                tapRadicalHint: '🔊 點擊部首再聽一次',
+                tapChoiceLabel: '🔊 點擊聽讀音',
+                praises: ['太棒了！答對啦！🎉', '好厲害！你找對了！🌟', '真棒！繼續加油！👏', '哇！完全正確！💖', '好聰明，答對囉！🏆'],
+                encouragements: ['差一點點，再試一次吧！💪', '沒關係，聽清楚再選一次！👂', '加油喔，你一定可以的！🌈', '再看清楚一點，再試試看！👀'],
+                noCantoneseNotice: '⚠️ 此裝置目前未安裝粵語語音。',
+                langSwitchedNotice: '已切換為國語'
+            },
+            en: {
+                tokenBoardTitle: '🌟 My Token Board',
+                remainingSlots: (n) => `${n} more to reward`,
+                rewardFull: 'Board full! Time for a reward!',
+                defaultPromptPic: 'Listen & match the word!',
+                defaultPromptRad: 'Which character is its friend?',
+                tapPhotoHint: '🔊 Tap photo to hear again',
+                tapEmojiHint: '🔊 Tap picture to hear again',
+                tapRadicalHint: '🔊 Tap radical to hear again',
+                tapChoiceLabel: '🔊 Tap to listen',
+                praises: ['Awesome! Great job! 🎉', 'You got it! 🌟', 'Way to go! Keep it up! 👏', 'Spot on! 💖', 'Super smart! 🏆'],
+                encouragements: ['Almost! Try one more time! 💪', 'No worries, listen closely and try again! 👂', 'You can do it! 🌈', 'Look closely and give it another try! 👀'],
+                noCantoneseNotice: '⚠️ Cantonese voice is not installed on this device.',
+                langSwitchedNotice: 'Switched to English'
+            }
+        };
+
+        let lastSaveStatus = {
+            ok: true,
+            text: '✅ 已自動儲存並套用'
+        };
+
+        const praiseMessages = localeStrings.yue.praises;
+        const gentleEncouragements = localeStrings.yue.encouragements;
+
+        function getRewardCatalog() {
+            const activeSettings = gameState.settings || appSettings;
+            const pool = (activeSettings && Array.isArray(activeSettings.rewardPool) && activeSettings.rewardPool.length > 0)
+                ? activeSettings.rewardPool
+                : rewardPresets.animals;
+            return pool.map((item, idx) => ({
+                id: item.id !== undefined && item.id !== null ? item.id : (idx + 1),
+                emoji: item.imageData ? '🎁' : (item.emoji || '🎁'),
+                imageData: item.imageData || null,
+                name: String(item.name || `獎勵 ${idx + 1}`).trim() || `獎勵 ${idx + 1}`,
+                enName: String(item.enName || item.name || `Reward ${idx + 1}`).trim() || `Reward ${idx + 1}`
+            }));
+        }
+
+        function renderRewardVisual(containerEl, rewardItem, textClass = 'text-3xl', imgClass = 'w-11 h-11 rounded-xl object-cover') {
+            if (!containerEl || !rewardItem) return;
+            if (rewardItem.imageData) {
+                containerEl.innerHTML = `<img src="${rewardItem.imageData}" alt="${rewardItem.name}" class="${imgClass}">`;
+            } else {
+                containerEl.innerHTML = `<span class="${textClass} leading-none select-none">${rewardItem.emoji || '🎁'}</span>`;
+            }
+        }
+
+        function getNextRewardStickerPreview() {
+            const catalog = getRewardCatalog();
+            const locked = catalog.filter(s => !gameState.unlockedStickers.includes(s.id));
+            if (locked.length > 0) return locked[0];
+            const idx = gameState.unlockedStickers.length % catalog.length;
+            return catalog[idx] || catalog[0];
+        }
+
+        function pickRandomTokenFromPool() {
+            const activeSettings = gameState.settings || appSettings;
+            const pool = (activeSettings && Array.isArray(activeSettings.tokenPool) && activeSettings.tokenPool.length > 0)
+                ? activeSettings.tokenPool
+                : tokenPresets.stars;
+            const chosen = pool[Math.floor(Math.random() * pool.length)];
+            return {
+                id: chosen.id || ('tk_' + Date.now()),
+                emoji: chosen.emoji || '⭐',
+                imageData: chosen.imageData || null
+            };
+        }
+
+        function normalizeQuestionFilesAndItems(settingsObj) {
+            if (!settingsObj || typeof settingsObj !== 'object') return;
+
+            if (!Array.isArray(settingsObj.questionFiles) || settingsObj.questionFiles.length === 0) {
+                settingsObj.questionFiles = JSON.parse(JSON.stringify(defaultQuestionFiles));
+            }
+            const hasAll = settingsObj.questionFiles.some(f => f.id === 'all');
+            if (!hasAll) {
+                settingsObj.questionFiles.unshift({ id: 'all', name: '全部題目', isSystem: true });
+            }
+
+            const dedupedFiles = [];
+            const seenFileIds = new Set();
+            for (const f of settingsObj.questionFiles) {
+                if (!f || !f.id || seenFileIds.has(f.id)) continue;
+                seenFileIds.add(f.id);
+                dedupedFiles.push({
+                    id: String(f.id),
+                    name: String(f.name || '').trim() || '未命名 File',
+                    isSystem: Boolean(f.isSystem || f.id === 'all')
+                });
+            }
+            if (!dedupedFiles.some(f => f.id === 'daily')) {
+                dedupedFiles.push({ id: 'daily', name: '日常物品', isSystem: false });
+            }
+            settingsObj.questionFiles = dedupedFiles;
+
+            const validFileIds = new Set(settingsObj.questionFiles.filter(f => f.id !== 'all').map(f => f.id));
+            const fallbackFileId = validFileIds.has('daily')
+                ? 'daily'
+                : (Array.from(validFileIds)[0] || 'daily');
+
+            if (!Array.isArray(settingsObj.items) || settingsObj.items.length === 0) {
+                settingsObj.items = JSON.parse(JSON.stringify(builtinPictureItems));
+            }
+
+            const cleanedItems = [];
+            for (const item of settingsObj.items) {
+                if (!item) continue;
+                const cleanWord = String(item.word || item.single || '').trim();
+                if (!cleanWord) continue;
+
+                const rawFiles = Array.isArray(item.files) ? item.files.filter(fid => validFileIds.has(fid)) : [];
+                const cleanDistractors = Array.isArray(item.distractors)
+                    ? [...new Set(item.distractors.map(d => String(d || '').trim()).filter(d => d && d !== cleanWord))].slice(0, 3)
+                    : [];
+
+                cleanedItems.push({
+                    ...item,
+                    id: String(item.id || ('item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6))),
+                    isCustom: Boolean(item.isCustom),
+                    word: cleanWord,
+                    single: cleanWord.slice(0, 1),
+                    enWord: String(item.enWord || '').trim(),
+                    emoji: item.imageData ? '📷' : (String(item.emoji || '').trim() || '🌟'),
+                    imageData: item.imageData || null,
+                    files: rawFiles.length > 0 ? [...new Set(rawFiles)] : [fallbackFileId],
+                    distractors: cleanDistractors
+                });
+            }
+
+            settingsObj.items = cleanedItems.length > 0
+                ? cleanedItems
+                : JSON.parse(JSON.stringify(builtinPictureItems));
+
+            const selectableIds = new Set(settingsObj.questionFiles.map(f => f.id));
+            if (!selectableIds.has(settingsObj.activeFileId)) {
+                settingsObj.activeFileId = 'all';
+            }
+
+            settingsObj.stickerGoal = Math.max(1, Math.min(20, Number(settingsObj.stickerGoal) || 5));
+            settingsObj.optionCount = [2, 3, 4].includes(Number(settingsObj.optionCount)) ? Number(settingsObj.optionCount) : 3;
+            settingsObj.practiceFilter = ['mixed', 'customOnly'].includes(settingsObj.practiceFilter) ? settingsObj.practiceFilter : 'mixed';
+            settingsObj.promptPicture = String(settingsObj.promptPicture || '').trim() || defaultSettings.promptPicture;
+            settingsObj.promptRadical = String(settingsObj.promptRadical || '').trim() || defaultSettings.promptRadical;
+
+            if (!Array.isArray(settingsObj.tokenPool) || settingsObj.tokenPool.length === 0) {
+                settingsObj.tokenPool = JSON.parse(JSON.stringify(tokenPresets.stars));
+            }
+            settingsObj.tokenPool = settingsObj.tokenPool.slice(0, 10).map((tok, idx) => ({
+                id: String((tok && tok.id) || ('tk_' + idx)),
+                emoji: (tok && tok.imageData) ? '📷' : (String((tok && tok.emoji) || '⭐').trim() || '⭐'),
+                imageData: (tok && tok.imageData) ? tok.imageData : null
+            }));
+
+            if (!Array.isArray(settingsObj.rewardPool) || settingsObj.rewardPool.length === 0) {
+                settingsObj.rewardPool = JSON.parse(JSON.stringify(rewardPresets.animals));
+            }
+            settingsObj.rewardPool = settingsObj.rewardPool.slice(0, 16).map((rew, idx) => {
+                const defaultName = `獎勵 ${idx + 1}`;
+                const cleanName = String((rew && rew.name) || defaultName).trim() || defaultName;
+                return {
+                    id: (rew && rew.id !== undefined && rew.id !== null) ? rew.id : (idx + 1),
+                    emoji: (rew && rew.imageData) ? '🎁' : (String((rew && rew.emoji) || '🎁').trim() || '🎁'),
+                    imageData: (rew && rew.imageData) ? rew.imageData : null,
+                    name: cleanName,
+                    enName: String((rew && rew.enName) || cleanName).trim() || cleanName
+                };
+            });
+        }
+
+        function updateSettingsSaveStatusBadge(statusObj) {
+            const badge = document.getElementById('settings-save-status-badge');
+            if (!badge || !statusObj) return;
+            badge.textContent = statusObj.text;
+            if (statusObj.ok) {
+                badge.className = 'text-xs font-black px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
+            } else {
+                badge.className = 'text-xs font-black px-3 py-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300';
+            }
+        }
+
+        function writeStorageWithFallback(settingsObj) {
+            const fullPayload = JSON.stringify(settingsObj);
+            try {
+                localStorage.setItem(STORAGE_KEYS.settings, fullPayload);
+                localStorage.setItem(STORAGE_KEYS.items, JSON.stringify(settingsObj.items));
+                localStorage.setItem(STORAGE_KEYS.files, JSON.stringify(settingsObj.questionFiles));
+                localStorage.setItem(STORAGE_KEYS.tokens, JSON.stringify(settingsObj.tokenPool));
+                localStorage.setItem(STORAGE_KEYS.rewards, JSON.stringify(settingsObj.rewardPool));
+                return {
+                    ok: true,
+                    text: '✅ 已儲存並套用至遊戲'
+                };
+            } catch (e) {
+                try {
+                    const lightweightCopy = JSON.parse(JSON.stringify(settingsObj));
+                    lightweightCopy.items = lightweightCopy.items.map(item => ({
+                        ...item,
+                        imageData: null,
+                        emoji: item.imageData ? '📷' : (item.emoji || '🌟')
+                    }));
+                    lightweightCopy.tokenPool = lightweightCopy.tokenPool.map(tok => ({
+                        ...tok,
+                        imageData: null,
+                        emoji: tok.imageData ? '📷' : (tok.emoji || '⭐')
+                    }));
+                    lightweightCopy.rewardPool = lightweightCopy.rewardPool.map(rew => ({
+                        ...rew,
+                        imageData: null,
+                        emoji: rew.imageData ? '🎁' : (rew.emoji || '🎁')
+                    }));
+                    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(lightweightCopy));
+                    localStorage.setItem(STORAGE_KEYS.items, JSON.stringify(lightweightCopy.items));
+                    localStorage.setItem(STORAGE_KEYS.files, JSON.stringify(lightweightCopy.questionFiles));
+                    localStorage.setItem(STORAGE_KEYS.tokens, JSON.stringify(lightweightCopy.tokenPool));
+                    localStorage.setItem(STORAGE_KEYS.rewards, JSON.stringify(lightweightCopy.rewardPool));
+                    return {
+                        ok: false,
+                        text: '⚠️ 儲存空間不足，已套用並保存文字設定（部分大圖未寫入本機）'
+                    };
+                } catch (fallbackErr) {
+                    return {
+                        ok: false,
+                        text: '⚠️ 瀏覽器限制儲存空間，目前已即時套用至目前工作階段'
+                    };
+                }
+            }
+        }
+
+        function persistSettingsToStorage(sourceObj = null) {
+            const targetObj = sourceObj || gameState.settings || appSettings;
+            normalizeQuestionFilesAndItems(targetObj);
+            appSettings = targetObj;
+            gameState.settings = targetObj;
+            const status = writeStorageWithFallback(targetObj);
+            lastSaveStatus = status;
+            updateSettingsSaveStatusBadge(status);
+            updateStorageUsageIndicator();
+            return status.ok;
+        }
+
+        function applyAndPersistAll(options = {}) {
+            const {
+                regenerateQuestion = true,
+                refreshModal = false,
+                playFeedbackSound = false
+            } = options;
+
+            const activeSettings = gameState.settings || appSettings;
+            normalizeQuestionFilesAndItems(activeSettings);
+            appSettings = activeSettings;
+            gameState.settings = activeSettings;
+
+            // 若新的集點目標小於或等於目前進度，安全重置或裁剪以符合 Token Board
+            if (gameState.correctSinceLastSticker >= activeSettings.stickerGoal) {
+                gameState.correctSinceLastSticker = 0;
+                gameState.boardTokens = [];
+            } else if (gameState.boardTokens.length > gameState.correctSinceLastSticker) {
+                gameState.boardTokens = gameState.boardTokens.slice(0, gameState.correctSinceLastSticker);
+            }
+
+            if (playFeedbackSound) {
+                playSuccessSound();
+            }
+
+            persistSettingsToStorage(activeSettings);
+            saveProgress();
+            syncLanguageButtonsUI();
+            updateStatsUI();
+
+            if (refreshModal) {
+                syncModalControlsFromState();
+            }
+
+            if (regenerateQuestion) {
+                generateNextQuestion();
+            }
+        }
+
+        function loadAllData() {
+            let loadedSettings = JSON.parse(JSON.stringify(defaultSettings));
+            try {
+                const savedSettings = localStorage.getItem(STORAGE_KEYS.settings);
+                if (savedSettings) {
+                    const parsedSet = JSON.parse(savedSettings);
+                    loadedSettings = {
+                        ...JSON.parse(JSON.stringify(defaultSettings)),
+                        ...parsedSet
+                    };
+                }
+                const savedItems = localStorage.getItem(STORAGE_KEYS.items);
+                if (savedItems) {
+                    const parsedItems = JSON.parse(savedItems);
+                    if (Array.isArray(parsedItems) && parsedItems.length > 0) {
+                        loadedSettings.items = parsedItems;
+                    }
+                }
+                const savedFiles = localStorage.getItem(STORAGE_KEYS.files);
+                if (savedFiles) {
+                    const parsedFiles = JSON.parse(savedFiles);
+                    if (Array.isArray(parsedFiles) && parsedFiles.length > 0) {
+                        loadedSettings.questionFiles = parsedFiles;
+                    }
+                }
+                const savedTokens = localStorage.getItem(STORAGE_KEYS.tokens);
+                if (savedTokens) {
+                    const parsedTokens = JSON.parse(savedTokens);
+                    if (Array.isArray(parsedTokens) && parsedTokens.length > 0) {
+                        loadedSettings.tokenPool = parsedTokens;
+                    }
+                }
+                const savedRewards = localStorage.getItem(STORAGE_KEYS.rewards);
+                if (savedRewards) {
+                    const parsedRewards = JSON.parse(savedRewards);
+                    if (Array.isArray(parsedRewards) && parsedRewards.length > 0) {
+                        loadedSettings.rewardPool = parsedRewards;
+                    }
+                }
+            } catch (e) {
+                console.warn('讀取設定失敗，使用預設設定:', e);
+                loadedSettings = JSON.parse(JSON.stringify(defaultSettings));
+            }
+
+            normalizeQuestionFilesAndItems(loadedSettings);
+            appSettings = loadedSettings;
+            gameState.settings = loadedSettings;
+
+            try {
+                const savedProgress = localStorage.getItem(STORAGE_KEYS.progress);
+                if (savedProgress) {
+                    const parsedProg = JSON.parse(savedProgress);
+                    const validRewardIds = new Set((loadedSettings.rewardPool || []).map(r => r.id));
+                    gameState.stars = Math.max(0, Number(parsedProg.stars) || 0);
+                    gameState.streak = Math.max(0, Number(parsedProg.streak) || 0);
+                    gameState.lang = ['yue', 'cmn', 'en'].includes(parsedProg.lang) ? parsedProg.lang : 'yue';
+                    gameState.unlockedStickers = Array.isArray(parsedProg.unlockedStickers)
+                        ? parsedProg.unlockedStickers.filter(id => validRewardIds.has(id))
+                        : [];
+
+                    const goal = Math.max(1, appSettings.stickerGoal || 5);
+                    let count = Math.max(0, Math.min(goal - 1, Number(parsedProg.correctSinceLastSticker) || 0));
+                    let tokens = Array.isArray(parsedProg.boardTokens) ? parsedProg.boardTokens.slice(0, count) : [];
+                    while (tokens.length < count) {
+                        tokens.push(pickRandomTokenFromPool());
+                    }
+                    gameState.correctSinceLastSticker = count;
+                    gameState.boardTokens = tokens;
+                }
+            } catch (e) {
+                console.warn('讀取遊戲進度失敗，使用預設進度:', e);
+            }
+
+            updateStatsUI();
+        }
+
+        function saveProgress() {
+            try {
+                const payload = {
+                    stars: gameState.stars,
+                    streak: gameState.streak,
+                    lang: gameState.lang,
+                    correctSinceLastSticker: gameState.correctSinceLastSticker,
+                    boardTokens: gameState.boardTokens,
+                    unlockedStickers: gameState.unlockedStickers
+                };
+                localStorage.setItem(STORAGE_KEYS.progress, JSON.stringify(payload));
+            } catch (e) {
+                console.warn('儲存遊戲進度失敗:', e);
+            }
+        }
+
+        function setModalVisibility(modalId, isOpen) {
+            const modal = document.getElementById(modalId);
+            if (!modal) return;
+            if (isOpen) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                modal.style.display = 'flex';
+                modal.style.pointerEvents = 'auto';
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                modal.style.display = 'none';
+                modal.style.pointerEvents = 'none';
+            }
+        }
+
+        /**
+         * ==========================================
+         * 3. 音效與語音朗讀引擎 (Tone.js + Web Speech)
+         * ==========================================
+         */
+        let synth = null;
+
+        async function initAudio() {
+            try {
+                if (typeof Tone !== 'undefined') {
+                    if (Tone.context.state !== 'running') {
+                        await Tone.start();
+                    }
+                    if (!synth) {
+                        synth = new Tone.PolySynth(Tone.Synth, {
+                            oscillator: { type: 'triangle' },
+                            envelope: { attack: 0.02, decay: 0.1, sustain: 0.2, release: 0.4 }
+                        }).toDestination();
+                        synth.volume.value = -6;
+                    }
+                }
+            } catch (e) {
+                // 忽略瀏覽器音訊限制錯誤，確保不影響按鈕運作
+            }
+        }
+
+        async function playClickSound() {
+            try {
+                await initAudio();
+                if (synth) synth.triggerAttackRelease('C5', '32n');
+            } catch (e) {}
+        }
+
+        async function playSuccessSound() {
+            try {
+                await initAudio();
+                if (synth) {
+                    const now = Tone.now();
+                    synth.triggerAttackRelease('C5', '16n', now);
+                    synth.triggerAttackRelease('E5', '16n', now + 0.08);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.16);
+                    synth.triggerAttackRelease('C6', '8n', now + 0.24);
+                }
+            } catch (e) {}
+        }
+
+        async function playGentleTryAgainSound() {
+            try {
+                await initAudio();
+                if (synth) {
+                    const now = Tone.now();
+                    synth.triggerAttackRelease('E4', '16n', now);
+                    synth.triggerAttackRelease('C4', '8n', now + 0.12);
+                }
+            } catch (e) {}
+        }
+
+        async function playFanfareSound() {
+            try {
+                await initAudio();
+                if (synth) {
+                    const now = Tone.now();
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5'], '8n', now);
+                    synth.triggerAttackRelease(['D5', 'F5', 'A5'], '8n', now + 0.15);
+                    synth.triggerAttackRelease(['E5', 'G5', 'B5'], '8n', now + 0.30);
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '2n', now + 0.45);
+                }
+            } catch (e) {}
+        }
+
+        // 專門偵測裝置是否具備真正的廣東話 (Cantonese / yue / zh-HK / zh-MO) 語音包
+        function findCantoneseVoice(voices) {
+            if (!Array.isArray(voices) || voices.length === 0) return null;
+
+            const isCantoneseLang = (lang) => {
+                const l = String(lang || '').toLowerCase().replace('_', '-');
+                return l === 'yue' || l.startsWith('yue-') || l === 'zh-hk' || l === 'zh-mo';
+            };
+            const isCantoneseName = (name) => {
+                const n = String(name || '').toLowerCase();
+                return n.includes('cantonese') || n.includes('廣東話') || n.includes('粵語') || n.includes('hong kong') || n.includes('sin-ji') || n.includes('hiugaai');
+            };
+
+            // 優先匹配明確的粵語語系代碼（如 yue-HK、zh-HK）
+            return voices.find(v => isCantoneseLang(v.lang) && isCantoneseName(v.name))
+                || voices.find(v => isCantoneseLang(v.lang))
+                || voices.find(v => isCantoneseName(v.name))
+                || null;
+        }
+
+        function hasCantoneseVoiceInstalled() {
+            if (!('speechSynthesis' in window)) return false;
+            return Boolean(findCantoneseVoice(window.speechSynthesis.getVoices()));
+        }
+
+        function showTtsNotice(message) {
+            const feedbackEl = document.getElementById('feedback-text');
+            if (!feedbackEl || !message) return;
+            feedbackEl.textContent = message;
+            feedbackEl.className = 'text-sm sm:text-base font-bold text-amber-700 bg-amber-100 px-3 py-1.5 rounded-xl border border-amber-300 pop-in';
+        }
+
+        function speakText(text) {
+            try {
+                if (!('speechSynthesis' in window) || !text) return;
+                window.speechSynthesis.cancel();
+
+                const voices = window.speechSynthesis.getVoices();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 0.85;
+                utterance.pitch = 1.1;
+
+                if (gameState.lang === 'yue') {
+                    // 嚴格優先粵語，絕不自動退回國語/普通話 (zh-CN / zh-TW) 冒充廣東話
+                    const yueVoice = findCantoneseVoice(voices);
+                    if (!yueVoice) {
+                        if (voices && voices.length > 0) {
+                            showTtsNotice(localeStrings.yue.noCantoneseNotice);
+                        }
+                        return;
+                    }
+                    utterance.voice = yueVoice;
+                    utterance.lang = yueVoice.lang || 'yue-HK';
+                } else if (gameState.lang === 'cmn') {
+                    utterance.lang = 'zh-TW';
+                    const cmnVoice = voices.find(v => {
+                        const l = String(v.lang || '').toLowerCase().replace('_', '-');
+                        return l === 'zh-tw' || l === 'cmn-hant-tw';
+                    }) || voices.find(v => {
+                        const l = String(v.lang || '').toLowerCase().replace('_', '-');
+                        return l.startsWith('zh-') && !l.includes('hk') && !l.includes('mo') && !l.startsWith('yue');
+                    });
+                    if (cmnVoice) utterance.voice = cmnVoice;
+                } else {
+                    // 英語模式 ('en')
+                    utterance.lang = 'en-US';
+                    utterance.rate = 0.92;
+                    utterance.pitch = 1.05;
+                    const enVoice = voices.find(v => {
+                        const l = String(v.lang || '').toLowerCase().replace('_', '-');
+                        return l === 'en-us' || l === 'en-gb' || l.startsWith('en-');
+                    });
+                    if (enVoice) utterance.voice = enVoice;
+                }
+
+                window.speechSynthesis.speak(utterance);
+            } catch (e) {
+                // 若環境不支援語音合成則優雅略過
+            }
+        }
+
+        function speakCurrentQuestion() {
+            playClickSound();
+            if (!gameState.currentQuestion) return;
+            speakText(gameState.currentQuestion.speakPrompt);
+        }
+
+        function syncLanguageButtonsUI() {
+            const configs = [
+                { id: 'lang-btn-yue', code: 'yue' },
+                { id: 'lang-btn-cmn', code: 'cmn' },
+                { id: 'lang-btn-en', code: 'en' }
+            ];
+            configs.forEach(({ id, code }) => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                if (gameState.lang === code) {
+                    btn.className = 'px-3 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all bg-indigo-500 text-white shadow cursor-pointer';
+                } else {
+                    btn.className = 'px-3 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all text-slate-600 hover:bg-indigo-50 cursor-pointer';
+                }
+            });
+        }
+
+        function selectLanguage(newLang) {
+            if (!['yue', 'cmn', 'en'].includes(newLang)) return;
+            playClickSound();
+            gameState.lang = newLang;
+            syncLanguageButtonsUI();
+            saveProgress();
+
+            const strings = localeStrings[newLang] || localeStrings.yue;
+            if (newLang === 'yue' && !hasCantoneseVoiceInstalled() && window.speechSynthesis.getVoices().length > 0) {
+                showTtsNotice(strings.noCantoneseNotice);
+            } else {
+                speakText(strings.langSwitchedNotice);
+            }
+
+            if (gameState.currentQuestion) {
+                generateNextQuestion();
+            }
+        }
+
+        /**
+         * ==========================================
+         * 4. 核心出題引擎 (支援自訂題庫、照片、指定干擾項、三語朗讀與提示)
+         * ==========================================
+         */
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function switchMode(newMode) {
+            playClickSound();
+            gameState.mode = newMode;
+
+            const picBtn = document.getElementById('mode-pic-btn');
+            const radBtn = document.getElementById('mode-rad-btn');
+
+            if (newMode === 'picture') {
+                picBtn.className = 'px-3.5 py-2 rounded-xl font-bold text-sm sm:text-base transition-all bg-sky-500 text-white shadow cursor-pointer';
+                radBtn.className = 'px-3.5 py-2 rounded-xl font-bold text-sm sm:text-base transition-all text-slate-600 hover:bg-sky-50 cursor-pointer';
+            } else {
+                radBtn.className = 'px-3.5 py-2 rounded-xl font-bold text-sm sm:text-base transition-all bg-sky-500 text-white shadow cursor-pointer';
+                picBtn.className = 'px-3.5 py-2 rounded-xl font-bold text-sm sm:text-base transition-all text-slate-600 hover:bg-sky-50 cursor-pointer';
+            }
+
+            generateNextQuestion();
+        }
+
+        function generateNextQuestion() {
+            gameState.isTransitioning = false;
+            const feedbackEl = document.getElementById('feedback-text');
+            if (feedbackEl) {
+                feedbackEl.textContent = '';
+                feedbackEl.className = 'text-lg sm:text-xl font-black text-center transition-all';
+            }
+
+            if (gameState.mode === 'picture') {
+                setupPictureQuestion();
+            } else {
+                setupRadicalQuestion();
+            }
+        }
+
+        function setupPictureQuestion() {
+            const activeSettings = gameState.settings || appSettings;
+            let activePool = Array.isArray(activeSettings.items) ? [...activeSettings.items] : [];
+            const selectedFileObj = (activeSettings.questionFiles || []).find(f => f.id === activeSettings.activeFileId);
+            const selectedFileName = selectedFileObj ? selectedFileObj.name : '全部題目';
+
+            if (activeSettings.activeFileId && activeSettings.activeFileId !== 'all') {
+                activePool = activePool.filter(item => Array.isArray(item.files) && item.files.includes(activeSettings.activeFileId));
+            }
+
+            if (activeSettings.practiceFilter === 'customOnly') {
+                activePool = activePool.filter(item => Boolean(item.isCustom));
+            }
+
+            const stimulusEl = document.getElementById('stimulus-container');
+            const grid = document.getElementById('options-grid');
+
+            if (!activePool || activePool.length === 0) {
+                gameState.currentQuestion = null;
+                document.getElementById('question-prompt').textContent = '目前所選範圍沒有符合的題目';
+                if (stimulusEl) {
+                    stimulusEl.innerHTML = `
+                        <div class="text-6xl mb-2">📭</div>
+                        <p class="text-sm sm:text-base font-black text-slate-700 text-center">
+                            「${selectedFileName}」目前沒有題目
+                        </p>
+                        <p class="text-xs text-slate-500 text-center mt-1 px-2">
+                            請開啟「⚙️ 設定」新增題目、加入此 File，或切換回「全部題目」。
+                        </p>
+                    `;
+                }
+                if (grid) {
+                    grid.className = 'w-full flex justify-center';
+                    grid.innerHTML = `
+                        <button type="button" onclick="openSettingsModal()" class="candy-btn bg-sky-500 hover:bg-sky-600 text-white px-6 py-3 rounded-2xl font-black text-sm sm:text-base border-2 border-sky-300 cursor-pointer">
+                            ⚙️ 前往設定調整題庫
+                        </button>
+                    `;
+                }
+                return;
+            }
+
+            let candidates = activePool.filter(item => item.id !== gameState.lastItemId);
+            if (candidates.length === 0) candidates = activePool;
+            const target = candidates[Math.floor(Math.random() * candidates.length)];
+            gameState.lastItemId = target.id;
+
+            const correctAnswer = String(target.word || '').trim() || '詞語';
+            const desiredOptionCount = Math.max(2, Math.min(4, Number(activeSettings.optionCount) || 3));
+            const neededDistractors = desiredOptionCount - 1;
+
+            let chosenDistractors = [];
+            if (Array.isArray(target.distractors)) {
+                for (const d of target.distractors) {
+                    const clean = String(d || '').trim();
+                    if (clean && clean !== correctAnswer && !chosenDistractors.includes(clean)) {
+                        chosenDistractors.push(clean);
+                        if (chosenDistractors.length >= neededDistractors) break;
+                    }
+                }
+            }
+
+            // 優先從目前所選 File 抽取其他詞語作干擾項，不足時再從完整題庫補齊
+            if (chosenDistractors.length < neededDistractors) {
+                const sameFileOthers = shuffleArray(activePool.filter(item => item.id !== target.id));
+                for (const item of sameFileOthers) {
+                    const candidateText = String(item.word || '').trim();
+                    if (candidateText && candidateText !== correctAnswer && !chosenDistractors.includes(candidateText)) {
+                        chosenDistractors.push(candidateText);
+                        if (chosenDistractors.length >= neededDistractors) break;
+                    }
+                }
+            }
+
+            if (chosenDistractors.length < neededDistractors) {
+                const allItems = Array.isArray(activeSettings.items) ? activeSettings.items : builtinPictureItems;
+                const otherItems = shuffleArray(allItems.filter(item => item.id !== target.id));
+                for (const item of otherItems) {
+                    const candidateText = String(item.word || '').trim();
+                    if (candidateText && candidateText !== correctAnswer && !chosenDistractors.includes(candidateText)) {
+                        chosenDistractors.push(candidateText);
+                        if (chosenDistractors.length >= neededDistractors) break;
+                    }
+                }
+            }
+
+            const fallbackWords = ['大人', '小鳥', '白雲', '花朵', '太陽', '月亮', '水', '火', '山', '石', '星星', '大樹'];
+            for (const fw of fallbackWords) {
+                if (chosenDistractors.length >= neededDistractors) break;
+                if (fw !== correctAnswer && !chosenDistractors.includes(fw)) {
+                    chosenDistractors.push(fw);
+                }
+            }
+
+            const uniqueDistractors = chosenDistractors.slice(0, neededDistractors);
+            const options = shuffleArray([correctAnswer, ...uniqueDistractors]);
+            const strings = localeStrings[gameState.lang] || localeStrings.yue;
+            const englishWord = (target.enWord && String(target.enWord).trim()) ? String(target.enWord).trim() : '';
+
+            gameState.currentQuestion = {
+                type: 'picture',
+                correctAnswer: correctAnswer,
+                options: options,
+                speakPrompt: gameState.lang === 'en' && englishWord ? englishWord : correctAnswer
+            };
+
+            const promptEl = document.getElementById('question-prompt');
+            if (gameState.lang === 'en') {
+                promptEl.textContent = strings.defaultPromptPic;
+            } else {
+                promptEl.textContent = activeSettings.promptPicture || strings.defaultPromptPic;
+            }
+
+            const tapHint = target.imageData ? strings.tapPhotoHint : strings.tapEmojiHint;
+            if (stimulusEl) {
+                if (target.imageData) {
+                    stimulusEl.innerHTML = `
+                        <div class="w-36 h-36 sm:w-44 sm:h-44 rounded-3xl overflow-hidden border-4 border-white shadow-lg mb-2 bg-white flex items-center justify-center animate-float">
+                            <img src="${target.imageData}" alt="" class="w-full h-full object-cover">
+                        </div>
+                        <span class="text-xs sm:text-sm font-bold text-sky-600 bg-white/85 px-3 py-1 rounded-full border border-sky-200 mt-1">
+                            ${tapHint}
+                        </span>
+                    `;
+                } else {
+                    stimulusEl.innerHTML = `
+                        <div class="text-8xl sm:text-9xl mb-2 animate-float drop-shadow-md select-none">${target.emoji || '🌟'}</div>
+                        <span class="text-xs sm:text-sm font-bold text-sky-600 bg-white/85 px-3 py-1 rounded-full border border-sky-200 mt-1">
+                            ${tapHint}
+                        </span>
+                    `;
+                }
+            }
+
+            renderOptionButtons(options, correctAnswer);
+            setTimeout(() => speakText(gameState.currentQuestion.speakPrompt), 250);
+        }
+
+        function setupRadicalQuestion() {
+            const activeSettings = gameState.settings || appSettings;
+            let candidates = radicalDatabase.filter(item => item.radical !== gameState.lastItemId);
+            if (candidates.length === 0) candidates = radicalDatabase;
+            const target = candidates[Math.floor(Math.random() * candidates.length)];
+            gameState.lastItemId = target.radical;
+
+            const desiredOptionCount = Math.max(2, Math.min(4, Number(activeSettings.optionCount) || 3));
+            const neededDistractors = desiredOptionCount - 1;
+            const correctAnswer = target.correctChars[Math.floor(Math.random() * target.correctChars.length)];
+
+            const distractorPool = shuffleArray(target.distractors).filter(ch => ch && ch !== correctAnswer && !target.correctChars.includes(ch));
+            const distractors = [];
+            for (const ch of distractorPool) {
+                if (!distractors.includes(ch)) {
+                    distractors.push(ch);
+                    if (distractors.length >= neededDistractors) break;
+                }
+            }
+            const options = shuffleArray([correctAnswer, ...distractors]);
+
+            const strings = localeStrings[gameState.lang] || localeStrings.yue;
+            const isEn = gameState.lang === 'en';
+            const displayName = isEn ? target.enName : target.name;
+            const displayHint = isEn ? target.enHint : target.hint;
+
+            gameState.currentQuestion = {
+                type: 'radical',
+                correctAnswer: correctAnswer,
+                options: options,
+                speakPrompt: isEn ? `${target.enName}. ${target.enHint}` : `${target.name}，${target.hint}`
+            };
+
+            document.getElementById('question-prompt').textContent = isEn
+                ? strings.defaultPromptRad
+                : (activeSettings.promptRadical || strings.defaultPromptRad);
+            const stimulusEl = document.getElementById('stimulus-container');
+            if (stimulusEl) {
+                stimulusEl.innerHTML = `
+                    <div class="flex items-center gap-4 mb-2">
+                        <div class="w-24 h-24 sm:w-28 sm:h-28 bg-white rounded-3xl border-4 border-amber-300 shadow-md flex items-center justify-center flex-shrink-0">
+                            <span class="text-6xl sm:text-7xl font-black text-amber-600">${target.radical}</span>
+                        </div>
+                        <div class="text-left">
+                            <div class="inline-flex items-center gap-1 bg-amber-200 text-amber-900 px-3 py-1 rounded-full text-xs sm:text-sm font-black mb-1">
+                                <span>${target.icon}</span>
+                                <span>${displayName}</span>
+                            </div>
+                            <p class="text-sm sm:text-lg font-bold text-slate-700">${displayHint}</p>
+                        </div>
+                    </div>
+                    <span class="text-xs sm:text-sm font-bold text-sky-600 bg-white/80 px-3 py-1 rounded-full border border-sky-200 mt-1">
+                        ${strings.tapRadicalHint}
+                    </span>
+                `;
+            }
+
+            renderOptionButtons(options, correctAnswer);
+            setTimeout(() => speakText(gameState.currentQuestion.speakPrompt), 250);
+        }
+
+        function renderOptionButtons(options, correctAnswer) {
+            const grid = document.getElementById('options-grid');
+            grid.innerHTML = '';
+            const strings = localeStrings[gameState.lang] || localeStrings.yue;
+
+            const count = options.length;
+            if (count === 2) {
+                grid.className = 'w-full max-w-xl grid grid-cols-2 gap-4 sm:gap-6';
+            } else if (count === 4) {
+                grid.className = 'w-full max-w-2xl grid grid-cols-2 gap-3.5 sm:gap-4';
+            } else {
+                grid.className = 'w-full grid grid-cols-1 sm:grid-cols-3 gap-4';
+            }
+
+            const cardThemes = [
+                'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-900',
+                'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900',
+                'bg-teal-50 hover:bg-teal-100 border-teal-300 text-teal-900',
+                'bg-indigo-50 hover:bg-indigo-100 border-indigo-300 text-indigo-900'
+            ];
+
+            options.forEach((optionText, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const theme = cardThemes[idx % cardThemes.length];
+                btn.className = `option-card ${theme} rounded-3xl p-4 sm:p-6 border-4 flex flex-col items-center justify-center relative cursor-pointer pop-in`;
+                btn.style.animationDelay = `${idx * 0.07}s`;
+
+                const fontSizeClass = optionText.length === 1
+                    ? 'text-5xl sm:text-6xl'
+                    : (optionText.length <= 3 ? 'text-3xl sm:text-5xl' : 'text-2xl sm:text-4xl');
+
+                btn.innerHTML = `
+                    <span class="${fontSizeClass} font-black tracking-wider mb-1">${optionText}</span>
+                    <span class="text-xs font-bold opacity-60 flex items-center gap-1">
+                        ${strings.tapChoiceLabel}
+                    </span>
+                `;
+
+                btn.onclick = () => handleOptionClick(btn, optionText, correctAnswer);
+                grid.appendChild(btn);
+            });
+        }
+
+        /**
+         * ==========================================
+         * 5. 答題回饋、Token 飛行動畫與 Token Board 渲染
+         * ==========================================
+         */
+        function handleOptionClick(buttonEl, selectedText, correctAnswer) {
+            if (gameState.isTransitioning) return;
+
+            speakText(selectedText);
+            const feedbackEl = document.getElementById('feedback-text');
+            const strings = localeStrings[gameState.lang] || localeStrings.yue;
+
+            if (selectedText === correctAnswer) {
+                gameState.isTransitioning = true;
+                playSuccessSound();
+
+                buttonEl.className = 'option-card bg-emerald-400 border-emerald-600 text-white rounded-3xl p-4 sm:p-6 border-4 flex flex-col items-center justify-center relative scale-105 shadow-xl';
+
+                const praiseList = strings.praises || praiseMessages;
+                const praise = praiseList[Math.floor(Math.random() * praiseList.length)];
+                feedbackEl.textContent = praise;
+                feedbackEl.className = 'text-xl sm:text-2xl font-black text-emerald-600 pop-in';
+
+                try {
+                    if (typeof confetti === 'function') {
+                        confetti({
+                            particleCount: 55,
+                            spread: 70,
+                            origin: { y: 0.6 },
+                            colors: ['#FFD700', '#FF69B4', '#00BFFF', '#32CD32', '#FFA500']
+                        });
+                    }
+                } catch (e) {}
+
+                // 1. 隨機抽取一張小貼紙 (Token)
+                const earnedToken = pickRandomTokenFromPool();
+                const targetSlotIndex = gameState.boardTokens.length;
+
+                gameState.stars += 1;
+                gameState.streak += 1;
+                gameState.correctSinceLastSticker += 1;
+                gameState.boardTokens.push(earnedToken);
+
+                const goal = Math.max(1, (gameState.settings || appSettings).stickerGoal || 5);
+                const reachedGoal = gameState.correctSinceLastSticker >= goal;
+
+                // 2. 執行「畫面正中心彈出（匹配題目方格大小）-> 停留 1500ms -> 飛入 Token Board 空白格」動畫
+                animateTokenCenterPopAndFly(earnedToken, targetSlotIndex, () => {
+                    if (reachedGoal) {
+                        gameState.correctSinceLastSticker = 0;
+                        gameState.boardTokens = [];
+                        const unlockedNewSticker = unlockNextAnimalSticker();
+                        saveProgress();
+                        updateStatsUI();
+
+                        setTimeout(() => {
+                            showUnlockModal(unlockedNewSticker);
+                        }, 450);
+                    } else {
+                        saveProgress();
+                        updateStatsUI();
+                        setTimeout(() => {
+                            generateNextQuestion();
+                        }, 550);
+                    }
+                });
+
+            } else {
+                playGentleTryAgainSound();
+                gameState.streak = 0;
+                updateStatsUI();
+
+                buttonEl.classList.remove('shake');
+                void buttonEl.offsetWidth;
+                buttonEl.classList.add('shake', 'opacity-50');
+
+                const encList = strings.encouragements || gentleEncouragements;
+                const msg = encList[Math.floor(Math.random() * encList.length)];
+                feedbackEl.textContent = msg;
+                feedbackEl.className = 'text-base sm:text-lg font-bold text-orange-500 pop-in';
+            }
+        }
+
+        function animateTokenCenterPopAndFly(tokenObj, slotIndex, onComplete) {
+            const overlay = document.getElementById('token-fly-overlay');
+            const targetSlotEl = document.getElementById(`token-slot-${slotIndex}`);
+            const stimulusEl = document.getElementById('stimulus-container');
+
+            if (!overlay || !targetSlotEl) {
+                updateStatsUI();
+                if (onComplete) onComplete();
+                return;
+            }
+
+            overlay.innerHTML = '';
+            overlay.classList.remove('hidden');
+
+            let finished = false;
+            const finishAnimationOnce = () => {
+                if (finished) return;
+                finished = true;
+                clearTimeout(holdTimer);
+                clearTimeout(flyTimer);
+                clearTimeout(safetyTimer);
+                overlay.classList.add('hidden');
+                overlay.innerHTML = '';
+                updateStatsUI();
+                if (onComplete) onComplete();
+            };
+
+            // 取得題目方格尺寸，並確保安全夾在視窗邊距內，避免在小螢幕被裁切
+            // Inside animateTokenCenterPopAndFly: compute a square box with yellow border & white background
+            const viewportPadding = 24;
+            const maxSafeSide = Math.max(100, Math.min(window.innerWidth, window.innerHeight) - viewportPadding * 2);
+
+            let squareSide = 210;
+            if (stimulusEl) {
+                const stimRect = stimulusEl.getBoundingClientRect();
+                if (stimRect.width > 0 && stimRect.height > 0) {
+                    squareSide = Math.max(stimRect.width, stimRect.height);
+                }
+            }
+
+            squareSide = Math.min(squareSide, maxSafeSide);
+
+            const flyer = document.createElement('div');
+            flyer.style.position = 'fixed';
+            flyer.style.pointerEvents = 'none';
+            flyer.style.width = `${squareSide}px`;
+            flyer.style.height = `${squareSide}px`;
+            flyer.style.left = `${(window.innerWidth - squareSide) / 2}px`;
+            flyer.style.top = `${(window.innerHeight - squareSide) / 2}px`;
+            flyer.style.backgroundColor = '#ffffff';
+            flyer.style.border = '8px solid #facc15';
+            flyer.style.transformOrigin = 'center center';
+            flyer.className = 'rounded-3xl bg-white border-8 border-yellow-400 shadow-2xl flex items-center justify-center overflow-hidden token-pop-center';
+
+            const iconPx = Math.round(squareSide * 0.58);
+            if (tokenObj.imageData) {
+                flyer.innerHTML = `<img src="${tokenObj.imageData}" class="w-full h-full object-cover" alt="Token">`;
+            } else {
+                flyer.innerHTML = `<span style="font-size: ${iconPx}px; line-height: 1;">${tokenObj.emoji}</span>`;
+            }
+
+            overlay.appendChild(flyer);
+
+            // 保底逾時保護，避免背景分頁或特殊裝置卡住動畫狀態
+            const safetyTimer = setTimeout(finishAnimationOnce, 3200);
+            let flyTimer = null;
+
+            // 在畫面正中心停留 1.5 秒後，飛入目標 Token Board 空格
+            const holdTimer = setTimeout(() => {
+                const startRect = flyer.getBoundingClientRect();
+                const currentTargetSlot = document.getElementById(`token-slot-${slotIndex}`) || targetSlotEl;
+                const targetRect = currentTargetSlot ? currentTargetSlot.getBoundingClientRect() : null;
+
+                if (!targetRect || targetRect.width <= 0 || targetRect.height <= 0) {
+                    finishAnimationOnce();
+                    return;
+                }
+
+                const deltaX = (targetRect.left + targetRect.width / 2) - (startRect.left + startRect.width / 2);
+                const deltaY = (targetRect.top + targetRect.height / 2) - (startRect.top + startRect.height / 2);
+                const scaleX = targetRect.width / Math.max(1, startRect.width);
+                const scaleY = targetRect.height / Math.max(1, startRect.height);
+
+                flyer.classList.remove('token-pop-center');
+                flyer.style.transition = 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), border-width 0.55s ease';
+                flyer.style.transform = `translate(${deltaX}px, ${deltaY}px) scale(${scaleX}, ${scaleY})`;
+                flyer.style.borderWidth = '3px';
+
+                flyTimer = setTimeout(finishAnimationOnce, 560);
+            }, 1500);
+        }
+
+        function updateStatsUI() {
+            const activeSettings = gameState.settings || appSettings;
+            document.getElementById('star-count').textContent = gameState.stars;
+            const strings = localeStrings[gameState.lang] || localeStrings.yue;
+
+            const streakBadge = document.getElementById('streak-badge');
+            if (gameState.streak >= 2) {
+                streakBadge.classList.remove('hidden');
+                streakBadge.classList.add('flex');
+                document.getElementById('streak-count').textContent = gameState.streak;
+            } else {
+                streakBadge.classList.add('hidden');
+                streakBadge.classList.remove('flex');
+            }
+
+            const goal = Math.max(1, activeSettings.stickerGoal || 5);
+            const current = Math.min(gameState.boardTokens.length, goal);
+            const remaining = Math.max(0, goal - current);
+
+            const boardTitleEl = document.querySelector('#token-board-wrapper span.text-emerald-800');
+            if (boardTitleEl) {
+                boardTitleEl.textContent = strings.tokenBoardTitle;
+            }
+
+            document.getElementById('progress-label').textContent = remaining > 0
+                ? strings.remainingSlots(remaining)
+                : strings.rewardFull;
+
+            const nextReward = getNextRewardStickerPreview();
+            const rewardEmojiEl = document.getElementById('reward-preview-emoji');
+            const rewardBoxEl = document.getElementById('token-reward-box');
+            if (nextReward && rewardBoxEl) {
+                if (nextReward.imageData) {
+                    rewardBoxEl.innerHTML = `
+                        <img src="${nextReward.imageData}" alt="${nextReward.name}" class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover">
+                        <span class="text-[10px] sm:text-xs font-black text-sky-700 leading-tight mt-0.5">Reward</span>
+                    `;
+                } else {
+                    rewardBoxEl.innerHTML = `
+                        <span id="reward-preview-emoji" class="text-2xl sm:text-3xl opacity-90">${nextReward.emoji}</span>
+                        <span class="text-[10px] sm:text-xs font-black text-sky-700 leading-tight mt-0.5">Reward</span>
+                    `;
+                }
+            } else if (rewardEmojiEl && nextReward) {
+                rewardEmojiEl.textContent = nextReward.emoji;
+            }
+
+            const catalog = getRewardCatalog();
+            renderTokenBoardSlots(goal);
+            const badgeCountEl = document.getElementById('sticker-badge-count');
+            if (badgeCountEl) {
+                badgeCountEl.textContent = `${gameState.unlockedStickers.length}/${catalog.length}`;
+            }
+        }
+
+        function renderTokenBoardSlots(goal) {
+            const grid = document.getElementById('token-slots-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+
+            const cols = goal <= 5 ? goal : Math.ceil(goal / 2);
+            grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+
+            let sizeClass = 'w-11 h-11 sm:w-14 sm:h-14 text-2xl sm:text-3xl';
+            if (cols >= 8) {
+                sizeClass = 'w-7 h-7 sm:w-9 sm:h-9 text-base sm:text-xl';
+            } else if (cols >= 6) {
+                sizeClass = 'w-8 h-8 sm:w-11 sm:h-11 text-lg sm:text-2xl';
+            }
+
+            for (let i = 0; i < goal; i++) {
+                const slot = document.createElement('div');
+                slot.id = `token-slot-${i}`;
+                const placedToken = gameState.boardTokens[i];
+
+                if (placedToken) {
+                    slot.className = `token-slot-filled ${sizeClass} rounded-xl flex items-center justify-center overflow-hidden transition-all`;
+                    if (placedToken.imageData) {
+                        slot.innerHTML = `<img src="${placedToken.imageData}" alt="Token" class="w-full h-full object-cover">`;
+                    } else {
+                        slot.innerHTML = `<span class="select-none leading-none">${placedToken.emoji || '⭐'}</span>`;
+                    }
+                } else {
+                    slot.className = `token-slot-empty ${sizeClass} rounded-xl flex items-center justify-center transition-all`;
+                    slot.innerHTML = `<span class="text-slate-300 text-xs font-black select-none">${i + 1}</span>`;
+                }
+                grid.appendChild(slot);
+            }
+        }
+
+        function unlockNextAnimalSticker() {
+            const catalog = getRewardCatalog();
+            const locked = catalog.filter(s => !gameState.unlockedStickers.includes(s.id));
+            let chosen = null;
+            if (locked.length > 0) {
+                chosen = locked[Math.floor(Math.random() * locked.length)];
+                gameState.unlockedStickers.push(chosen.id);
+            } else {
+                chosen = catalog[Math.floor(Math.random() * catalog.length)];
+            }
+            return chosen;
+        }
+
+        function showUnlockModal(sticker) {
+            if (!sticker) return;
+            playFanfareSound();
+            const emojiEl = document.getElementById('unlocked-emoji');
+            const nameEl = document.getElementById('unlocked-name');
+            const displayName = gameState.lang === 'en' ? (sticker.enName || sticker.name) : sticker.name;
+
+            if (emojiEl) {
+                if (sticker.imageData) {
+                    emojiEl.innerHTML = `<img src="${sticker.imageData}" alt="${displayName}" class="w-24 h-24 rounded-2xl object-cover">`;
+                } else {
+                    emojiEl.textContent = sticker.emoji;
+                }
+            }
+            if (nameEl) nameEl.textContent = displayName;
+
+            setModalVisibility('unlock-modal', true);
+            speakText(displayName);
+        }
+
+        function closeUnlockModal() {
+            playClickSound();
+            setModalVisibility('unlock-modal', false);
+            generateNextQuestion();
+        }
+
+        function openStickerModal() {
+            const activeSettings = gameState.settings || appSettings;
+            playClickSound();
+            const goalText = document.getElementById('sticker-modal-goal-text');
+            if (goalText) {
+                goalText.textContent = `${Math.max(1, activeSettings.stickerGoal || 5)} 題`;
+            }
+
+            const catalog = getRewardCatalog();
+            const grid = document.getElementById('sticker-grid');
+            if (grid) {
+                grid.innerHTML = '';
+                catalog.forEach(sticker => {
+                    const isUnlocked = gameState.unlockedStickers.includes(sticker.id);
+                    const labelName = gameState.lang === 'en' ? (sticker.enName || sticker.name) : sticker.name;
+                    const card = document.createElement('button');
+                    card.type = 'button';
+                    card.className = `p-3 rounded-2xl border-2 flex flex-col items-center justify-center transition-all cursor-pointer ${
+                        isUnlocked
+                            ? 'sticker-unlocked border-amber-300 hover:scale-105'
+                            : 'sticker-locked border-slate-200 cursor-default'
+                    }`;
+
+                    if (isUnlocked) {
+                        const visualHtml = sticker.imageData
+                            ? `<img src="${sticker.imageData}" alt="${labelName}" class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover mb-1 border border-amber-200">`
+                            : `<span class="text-4xl sm:text-5xl mb-1">${sticker.emoji}</span>`;
+                        card.innerHTML = `
+                            ${visualHtml}
+                            <span class="text-xs sm:text-sm font-black text-slate-700 text-center line-clamp-1">${labelName}</span>
+                        `;
+                        card.onclick = () => {
+                            playClickSound();
+                            speakText(labelName);
+                        };
+                    } else {
+                        card.innerHTML = `
+                            <span class="text-4xl sm:text-5xl mb-1 grayscale opacity-40">❓</span>
+                            <span class="text-xs font-bold text-slate-400">未解鎖</span>
+                        `;
+                    }
+                    grid.appendChild(card);
+                });
+            }
+
+            setModalVisibility('sticker-modal', true);
+        }
+
+        function closeStickerModal() {
+            playClickSound();
+            setModalVisibility('sticker-modal', false);
+        }
+
+        /**
+         * ==========================================
+         * 6. 設定面板狀態、小貼紙池、我的獎勵簿與題庫/File 管理
+         * ==========================================
+         */
+        let currentUploadedBase64 = null;
+        let selectedTokenSlotIndex = 0;
+        let selectedRewardSlotIndex = 0;
+
+        function getActiveSettingsRef() {
+            if (!gameState.settings) {
+                gameState.settings = appSettings;
+            }
+            normalizeQuestionFilesAndItems(gameState.settings);
+            appSettings = gameState.settings;
+            return gameState.settings;
+        }
+
+        function syncModalControlsFromState() {
+            const s = getActiveSettingsRef();
+            const slider = document.getElementById('setting-sticker-slider');
+            if (slider) slider.value = s.stickerGoal;
+            syncStickerGoalFromSlider(s.stickerGoal, false);
+
+            selectOptionCount(s.optionCount, false, false);
+            selectPracticeFilter(s.practiceFilter, false, false);
+
+            const picPromptInput = document.getElementById('setting-prompt-pic');
+            const radPromptInput = document.getElementById('setting-prompt-rad');
+            if (picPromptInput) picPromptInput.value = s.promptPicture || defaultSettings.promptPicture;
+            if (radPromptInput) radPromptInput.value = s.promptRadical || defaultSettings.promptRadical;
+
+            renderTokenEmojiPalette();
+            renderTokenPoolEditor();
+            renderRewardEmojiPalette();
+            renderRewardPoolEditor();
+            populateQuestionFileSelectors();
+            renderWordBankList();
+            updateStorageUsageIndicator();
+            updateSettingsSaveStatusBadge(lastSaveStatus);
+        }
+
+        function openSettingsModal() {
+            playClickSound();
+            getActiveSettingsRef();
+            selectedTokenSlotIndex = 0;
+            selectedRewardSlotIndex = 0;
+
+            const newFileInput = document.getElementById('new-question-file-name');
+            if (newFileInput) newFileInput.value = '';
+            const fileMsgEl = document.getElementById('file-manager-inline-msg');
+            if (fileMsgEl) fileMsgEl.textContent = '';
+
+            resetWordEditorForm();
+            syncModalControlsFromState();
+
+            switchSettingsTab('general');
+            setModalVisibility('settings-modal', true);
+        }
+
+        function closeSettingsModal() {
+            playClickSound();
+            syncPromptInputsToState();
+            applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: false });
+            setModalVisibility('settings-modal', false);
+        }
+
+        function syncPromptInputsToState() {
+            const s = getActiveSettingsRef();
+            const picPromptInput = document.getElementById('setting-prompt-pic');
+            const radPromptInput = document.getElementById('setting-prompt-rad');
+            if (picPromptInput) {
+                s.promptPicture = picPromptInput.value.trim() || defaultSettings.promptPicture;
+            }
+            if (radPromptInput) {
+                s.promptRadical = radPromptInput.value.trim() || defaultSettings.promptRadical;
+            }
+        }
+
+        function switchSettingsTab(tabName) {
+            playClickSound();
+            const tabs = ['general', 'tokens', 'rewards', 'words'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`tab-btn-${t}`);
+                const panel = document.getElementById(`tab-panel-${t}`);
+                if (btn) {
+                    btn.className = t === tabName
+                        ? 'flex-1 py-2 px-2.5 rounded-xl font-bold text-xs sm:text-sm bg-sky-500 text-white shadow transition-all cursor-pointer'
+                        : 'flex-1 py-2 px-2.5 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-white/60 transition-all cursor-pointer';
+                }
+                if (panel) {
+                    if (t === tabName) panel.classList.remove('hidden');
+                    else panel.classList.add('hidden');
+                }
+            });
+        }
+
+        function syncStickerGoalFromSlider(val, shouldApply = true) {
+            const s = getActiveSettingsRef();
+            const clamped = Math.max(1, Math.min(20, Number(val) || 5));
+            const displayEl = document.getElementById('sticker-goal-display');
+            const sliderEl = document.getElementById('setting-sticker-slider');
+            if (displayEl) displayEl.textContent = clamped;
+            if (sliderEl && Number(sliderEl.value) !== clamped) sliderEl.value = clamped;
+            s.stickerGoal = clamped;
+
+            if (shouldApply) {
+                applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+            }
+        }
+
+        function stepStickerGoal(delta) {
+            playClickSound();
+            const s = getActiveSettingsRef();
+            syncStickerGoalFromSlider((Number(s.stickerGoal) || 5) + delta, true);
+        }
+
+        function selectOptionCount(count, playSound = true, shouldApply = true) {
+            if (![2, 3, 4].includes(Number(count))) return;
+            if (playSound) playClickSound();
+            const s = getActiveSettingsRef();
+            const normalized = Number(count);
+            s.optionCount = normalized;
+
+            document.querySelectorAll('.opt-count-btn').forEach(btn => {
+                const btnVal = Number(btn.getAttribute('data-opt-count'));
+                if (btnVal === normalized) {
+                    btn.className = 'opt-count-btn py-3 rounded-2xl font-black text-base sm:text-lg border-2 transition-all cursor-pointer bg-sky-500 text-white border-sky-600 shadow';
+                } else {
+                    btn.className = 'opt-count-btn py-3 rounded-2xl font-black text-base sm:text-lg border-2 transition-all cursor-pointer bg-white text-slate-700 border-sky-200 hover:bg-sky-100';
+                }
+            });
+
+            if (shouldApply) {
+                applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: false });
+            }
+        }
+
+        function selectPracticeFilter(filterMode, playSound = true, shouldApply = true) {
+            if (!['mixed', 'customOnly'].includes(filterMode)) return;
+            if (playSound) playClickSound();
+            const s = getActiveSettingsRef();
+            s.practiceFilter = filterMode;
+
+            const mixedBtn = document.getElementById('filter-mixed-btn');
+            const customBtn = document.getElementById('filter-custom-btn');
+
+            if (mixedBtn) {
+                mixedBtn.className = filterMode === 'mixed'
+                    ? 'py-3 px-4 rounded-2xl font-black text-sm sm:text-base border-2 transition-all cursor-pointer flex items-center gap-2 text-left bg-purple-600 text-white border-purple-700 shadow'
+                    : 'py-3 px-4 rounded-2xl font-black text-sm sm:text-base border-2 transition-all cursor-pointer flex items-center gap-2 text-left bg-white text-slate-700 border-purple-200 hover:bg-purple-100';
+            }
+            if (customBtn) {
+                customBtn.className = filterMode === 'customOnly'
+                    ? 'py-3 px-4 rounded-2xl font-black text-sm sm:text-base border-2 transition-all cursor-pointer flex items-center gap-2 text-left bg-purple-600 text-white border-purple-700 shadow'
+                    : 'py-3 px-4 rounded-2xl font-black text-sm sm:text-base border-2 transition-all cursor-pointer flex items-center gap-2 text-left bg-white text-slate-700 border-purple-200 hover:bg-purple-100';
+            }
+
+            if (shouldApply) {
+                applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: false });
+            }
+        }
+
+        function compressImageToSquareBase64(file, targetSize = 160, quality = 0.72) {
+            return new Promise((resolve, reject) => {
+                if (!file || !file.type || !file.type.startsWith('image/')) {
+                    reject(new Error('請選擇有效的圖片檔案'));
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        try {
+                            const canvas = document.createElement('canvas');
+                            canvas.width = targetSize;
+                            canvas.height = targetSize;
+                            const ctx = canvas.getContext('2d');
+                            if (!ctx) {
+                                reject(new Error('無法建立畫布'));
+                                return;
+                            }
+
+                            const minSide = Math.min(img.width, img.height);
+                            const sx = Math.max(0, (img.width - minSide) / 2);
+                            const sy = Math.max(0, (img.height - minSide) / 2);
+
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillRect(0, 0, targetSize, targetSize);
+                            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, targetSize, targetSize);
+
+                            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                            resolve(dataUrl);
+                        } catch (err) {
+                            reject(err);
+                        }
+                    };
+                    img.onerror = () => reject(new Error('圖片載入失敗'));
+                    img.src = ev.target.result;
+                };
+                reader.onerror = () => reject(new Error('讀取檔案失敗'));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderTokenEmojiPalette() {
+            const palette = document.getElementById('token-emoji-palette');
+            if (!palette) return;
+            palette.innerHTML = '';
+
+            quickTokenEmojis.forEach(emoji => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-9 h-9 rounded-xl bg-amber-50 hover:bg-amber-200 border border-amber-200 flex items-center justify-center text-xl cursor-pointer transition-transform active:scale-95';
+                btn.textContent = emoji;
+                btn.onclick = () => {
+                    const s = getActiveSettingsRef();
+                    if (!Array.isArray(s.tokenPool)) return;
+                    const idx = Math.max(0, Math.min(s.tokenPool.length - 1, selectedTokenSlotIndex));
+                    s.tokenPool[idx] = {
+                        ...s.tokenPool[idx],
+                        emoji: emoji,
+                        imageData: null
+                    };
+                    playClickSound();
+                    renderTokenPoolEditor();
+                    applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+                };
+                palette.appendChild(btn);
+            });
+        }
+
+        function renderTokenPoolEditor() {
+            const s = getActiveSettingsRef();
+            const grid = document.getElementById('token-pool-grid');
+            const countEl = document.getElementById('token-pool-count');
+            const activeSlotLabel = document.getElementById('active-token-slot-label');
+            const addBtn = document.getElementById('add-token-btn');
+
+            if (!grid || !s) return;
+            if (!Array.isArray(s.tokenPool) || s.tokenPool.length === 0) {
+                s.tokenPool = JSON.parse(JSON.stringify(tokenPresets.stars));
+            }
+            s.tokenPool = s.tokenPool.slice(0, 10);
+
+            if (selectedTokenSlotIndex >= s.tokenPool.length) {
+                selectedTokenSlotIndex = Math.max(0, s.tokenPool.length - 1);
+            }
+
+            if (countEl) countEl.textContent = s.tokenPool.length;
+            if (activeSlotLabel) activeSlotLabel.textContent = selectedTokenSlotIndex + 1;
+            if (addBtn) {
+                const isFull = s.tokenPool.length >= 10;
+                addBtn.disabled = isFull;
+                addBtn.classList.toggle('opacity-50', isFull);
+                addBtn.classList.toggle('cursor-not-allowed', isFull);
+            }
+
+            grid.innerHTML = '';
+            s.tokenPool.forEach((tok, idx) => {
+                const isSelected = idx === selectedTokenSlotIndex;
+                const card = document.createElement('div');
+                card.className = `p-2.5 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                    isSelected
+                        ? 'bg-sky-50 border-sky-500 shadow-md ring-2 ring-sky-200'
+                        : 'bg-white border-amber-200 hover:border-amber-400'
+                }`;
+                card.onclick = () => {
+                    selectedTokenSlotIndex = idx;
+                    renderTokenPoolEditor();
+                };
+
+                const preview = document.createElement('div');
+                preview.className = 'w-14 h-14 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center overflow-hidden';
+                if (tok.imageData) {
+                    preview.innerHTML = `<img src="${tok.imageData}" alt="Token" class="w-full h-full object-cover">`;
+                } else {
+                    preview.innerHTML = `<span class="text-3xl select-none">${tok.emoji || '⭐'}</span>`;
+                }
+
+                const badgeRow = document.createElement('div');
+                badgeRow.className = 'w-full flex items-center justify-between text-[11px] font-black text-slate-600';
+                badgeRow.innerHTML = `<span>#${idx + 1}</span>`;
+
+                if (s.tokenPool.length > 1) {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'text-rose-500 hover:text-rose-700 font-black px-1 cursor-pointer';
+                    delBtn.textContent = '✕';
+                    delBtn.title = '移除此款小貼紙';
+                    delBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        s.tokenPool.splice(idx, 1);
+                        if (selectedTokenSlotIndex >= s.tokenPool.length) {
+                            selectedTokenSlotIndex = Math.max(0, s.tokenPool.length - 1);
+                        }
+                        playClickSound();
+                        renderTokenPoolEditor();
+                        applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+                    };
+                    badgeRow.appendChild(delBtn);
+                }
+
+                const emojiInput = document.createElement('input');
+                emojiInput.type = 'text';
+                emojiInput.maxLength = 4;
+                emojiInput.value = tok.imageData ? '📷' : (tok.emoji || '⭐');
+                emojiInput.className = 'w-full px-1.5 py-0.5 text-center text-sm font-bold border border-slate-300 rounded-lg bg-white';
+                emojiInput.onclick = (e) => e.stopPropagation();
+                emojiInput.oninput = (e) => {
+                    const val = e.target.value.trim();
+                    if (val) {
+                        s.tokenPool[idx] = {
+                            ...s.tokenPool[idx],
+                            emoji: val,
+                            imageData: null
+                        };
+                        applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+                    }
+                };
+
+                card.appendChild(badgeRow);
+                card.appendChild(preview);
+                card.appendChild(emojiInput);
+                grid.appendChild(card);
+            });
+        }
+
+        function addTokenToPool() {
+            const s = getActiveSettingsRef();
+            if (!Array.isArray(s.tokenPool) || s.tokenPool.length >= 10) return;
+            playClickSound();
+            const fallbackEmoji = quickTokenEmojis[s.tokenPool.length % quickTokenEmojis.length] || '🌟';
+            s.tokenPool.push({
+                id: 'tk_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                emoji: fallbackEmoji,
+                imageData: null
+            });
+            selectedTokenSlotIndex = s.tokenPool.length - 1;
+            renderTokenPoolEditor();
+            applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+        }
+
+        function applyTokenPreset(presetKey) {
+            const preset = tokenPresets[presetKey];
+            const s = getActiveSettingsRef();
+            if (!preset || !s) return;
+            playClickSound();
+            s.tokenPool = JSON.parse(JSON.stringify(preset)).slice(0, 10);
+            selectedTokenSlotIndex = 0;
+            renderTokenPoolEditor();
+            applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+        }
+
+        async function handleMultiTokenPhotoUpload(event) {
+            const files = event && event.target && event.target.files ? Array.from(event.target.files) : [];
+            const s = getActiveSettingsRef();
+            if (files.length === 0 || !s) return;
+
+            for (const file of files) {
+                try {
+                    const compressed = await compressImageToSquareBase64(file, 140, 0.72);
+                    if (s.tokenPool.length < 10) {
+                        s.tokenPool.push({
+                            id: 'tk_photo_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                            emoji: '📷',
+                            imageData: compressed
+                        });
+                    } else {
+                        const targetIdx = Math.max(0, Math.min(9, selectedTokenSlotIndex));
+                        s.tokenPool[targetIdx] = {
+                            ...s.tokenPool[targetIdx],
+                            emoji: '📷',
+                            imageData: compressed
+                        };
+                        selectedTokenSlotIndex = (targetIdx + 1) % 10;
+                    }
+                } catch (err) {
+                    console.warn('壓縮 Token 照片失敗:', err);
+                }
+            }
+
+            event.target.value = '';
+            playSuccessSound();
+            renderTokenPoolEditor();
+            applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+        }
+
+        function renderRewardEmojiPalette() {
+            const palette = document.getElementById('reward-emoji-palette');
+            if (!palette) return;
+            palette.innerHTML = '';
+
+            quickRewardEmojis.forEach(emoji => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-9 h-9 rounded-xl bg-rose-50 hover:bg-rose-200 border border-rose-200 flex items-center justify-center text-xl cursor-pointer transition-transform active:scale-95';
+                btn.textContent = emoji;
+                btn.onclick = () => {
+                    const s = getActiveSettingsRef();
+                    if (!Array.isArray(s.rewardPool) || s.rewardPool.length === 0) return;
+                    const idx = Math.max(0, Math.min(s.rewardPool.length - 1, selectedRewardSlotIndex));
+                    s.rewardPool[idx] = {
+                        ...s.rewardPool[idx],
+                        emoji: emoji,
+                        imageData: null
+                    };
+                    playClickSound();
+                    renderRewardPoolEditor();
+                    applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+                };
+                palette.appendChild(btn);
+            });
+        }
+
+        function renderRewardPoolEditor() {
+            const s = getActiveSettingsRef();
+            const grid = document.getElementById('reward-pool-grid');
+            const countEl = document.getElementById('reward-pool-count');
+            const activeSlotLabel = document.getElementById('active-reward-slot-label');
+            const addBtn = document.getElementById('add-reward-btn');
+
+            if (!grid || !s) return;
+            if (!Array.isArray(s.rewardPool) || s.rewardPool.length === 0) {
+                s.rewardPool = JSON.parse(JSON.stringify(rewardPresets.animals));
+            }
+            s.rewardPool = s.rewardPool.slice(0, 16);
+
+            if (selectedRewardSlotIndex >= s.rewardPool.length) {
+                selectedRewardSlotIndex = Math.max(0, s.rewardPool.length - 1);
+            }
+
+            if (countEl) countEl.textContent = s.rewardPool.length;
+            if (activeSlotLabel) activeSlotLabel.textContent = selectedRewardSlotIndex + 1;
+            if (addBtn) {
+                const isFull = s.rewardPool.length >= 16;
+                addBtn.disabled = isFull;
+                addBtn.classList.toggle('opacity-50', isFull);
+                addBtn.classList.toggle('cursor-not-allowed', isFull);
+            }
+
+            grid.innerHTML = '';
+            s.rewardPool.forEach((rew, idx) => {
+                const isSelected = idx === selectedRewardSlotIndex;
+                const card = document.createElement('div');
+                card.className = `p-2.5 rounded-2xl border-2 flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                    isSelected
+                        ? 'bg-rose-50 border-rose-500 shadow-md ring-2 ring-rose-200'
+                        : 'bg-white border-rose-200 hover:border-rose-400'
+                }`;
+                card.onclick = () => {
+                    selectedRewardSlotIndex = idx;
+                    renderRewardPoolEditor();
+                };
+
+                const topBar = document.createElement('div');
+                topBar.className = 'w-full flex items-center justify-between text-[11px] font-black text-slate-600';
+                topBar.innerHTML = `<span>#${idx + 1}</span>`;
+
+                if (s.rewardPool.length > 1) {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'text-rose-500 hover:text-rose-700 font-black px-1 cursor-pointer';
+                    delBtn.textContent = '✕';
+                    delBtn.title = '移除此獎勵格';
+                    delBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        const removedId = s.rewardPool[idx].id;
+                        s.rewardPool.splice(idx, 1);
+                        gameState.unlockedStickers = gameState.unlockedStickers.filter(id => id !== removedId);
+                        if (selectedRewardSlotIndex >= s.rewardPool.length) {
+                            selectedRewardSlotIndex = Math.max(0, s.rewardPool.length - 1);
+                        }
+                        playClickSound();
+                        renderRewardPoolEditor();
+                        applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+                    };
+                    topBar.appendChild(delBtn);
+                }
+
+                const preview = document.createElement('div');
+                preview.className = 'w-14 h-14 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center overflow-hidden';
+                if (rew.imageData) {
+                    preview.innerHTML = `<img src="${rew.imageData}" alt="${rew.name}" class="w-full h-full object-cover">`;
+                } else {
+                    preview.innerHTML = `<span class="text-3xl select-none">${rew.emoji || '🎁'}</span>`;
+                }
+
+                const nameInput = document.createElement('input');
+                nameInput.type = 'text';
+                nameInput.maxLength = 14;
+                nameInput.value = rew.name || `獎勵 ${idx + 1}`;
+                nameInput.placeholder = '獎勵名稱';
+                nameInput.className = 'w-full px-1.5 py-0.5 text-center text-xs font-bold border border-slate-300 rounded-lg bg-white';
+                nameInput.onclick = (e) => e.stopPropagation();
+                nameInput.oninput = (e) => {
+                    const val = e.target.value.trim();
+                    s.rewardPool[idx] = {
+                        ...s.rewardPool[idx],
+                        name: val || `獎勵 ${idx + 1}`,
+                        enName: val || `Reward ${idx + 1}`
+                    };
+                    applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+                };
+
+                const emojiInput = document.createElement('input');
+                emojiInput.type = 'text';
+                emojiInput.maxLength = 4;
+                emojiInput.value = rew.imageData ? '📷' : (rew.emoji || '🎁');
+                emojiInput.className = 'w-full px-1.5 py-0.5 text-center text-sm font-bold border border-slate-300 rounded-lg bg-white';
+                emojiInput.onclick = (e) => e.stopPropagation();
+                emojiInput.oninput = (e) => {
+                    const val = e.target.value.trim();
+                    if (val) {
+                        s.rewardPool[idx] = {
+                            ...s.rewardPool[idx],
+                            emoji: val,
+                            imageData: null
+                        };
+                        applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+                    }
+                };
+
+                card.appendChild(topBar);
+                card.appendChild(preview);
+                card.appendChild(nameInput);
+                card.appendChild(emojiInput);
+                grid.appendChild(card);
+            });
+        }
+
+        function addRewardItem() {
+            const s = getActiveSettingsRef();
+            if (!Array.isArray(s.rewardPool) || s.rewardPool.length >= 16) return;
+            playClickSound();
+            const nextIndex = s.rewardPool.length + 1;
+            const fallbackEmoji = quickRewardEmojis[s.rewardPool.length % quickRewardEmojis.length] || '🎁';
+            s.rewardPool.push({
+                id: 'rew_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                emoji: fallbackEmoji,
+                imageData: null,
+                name: `自訂獎勵 ${nextIndex}`,
+                enName: `Custom Reward ${nextIndex}`
+            });
+            selectedRewardSlotIndex = s.rewardPool.length - 1;
+            renderRewardPoolEditor();
+            applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+        }
+
+        function applyRewardPreset(presetKey) {
+            const preset = rewardPresets[presetKey];
+            const s = getActiveSettingsRef();
+            if (!preset || !s) return;
+            playClickSound();
+            s.rewardPool = JSON.parse(JSON.stringify(preset)).slice(0, 16);
+            selectedRewardSlotIndex = 0;
+            renderRewardPoolEditor();
+            applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+        }
+
+        async function handleRewardPhotoUpload(event) {
+            const files = event && event.target && event.target.files ? Array.from(event.target.files) : [];
+            const s = getActiveSettingsRef();
+            if (files.length === 0 || !s) return;
+
+            for (const file of files) {
+                try {
+                    const compressed = await compressImageToSquareBase64(file, 160, 0.72);
+                    const baseName = (file.name || '自訂獎勵').replace(/\.[^.]+$/, '').slice(0, 12) || '自訂獎勵';
+                    if (s.rewardPool.length < 16) {
+                        s.rewardPool.push({
+                            id: 'rew_photo_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                            emoji: '🎁',
+                            imageData: compressed,
+                            name: baseName,
+                            enName: baseName
+                        });
+                    } else {
+                        const targetIdx = Math.max(0, Math.min(15, selectedRewardSlotIndex));
+                        s.rewardPool[targetIdx] = {
+                            ...s.rewardPool[targetIdx],
+                            emoji: '🎁',
+                            imageData: compressed,
+                            name: baseName,
+                            enName: baseName
+                        };
+                        selectedRewardSlotIndex = (targetIdx + 1) % 16;
+                    }
+                } catch (err) {
+                    console.warn('壓縮 Reward 圖片失敗:', err);
+                }
+            }
+
+            event.target.value = '';
+            playSuccessSound();
+            renderRewardPoolEditor();
+            applyAndPersistAll({ regenerateQuestion: false, refreshModal: false, playFeedbackSound: false });
+        }
+
+        function updateEditorImagePreview(base64Data, emojiText) {
+            const previewEl = document.getElementById('editor-image-preview');
+            if (!previewEl) return;
+            if (base64Data) {
+                previewEl.innerHTML = `<img src="${base64Data}" alt="預覽圖" class="w-full h-full object-cover">`;
+            } else {
+                previewEl.innerHTML = `<span class="text-5xl select-none">${emojiText || '🌟'}</span>`;
+            }
+        }
+
+        async function handleLocalPhotoUpload(event) {
+            const file = event && event.target && event.target.files ? event.target.files[0] : null;
+            const msgEl = document.getElementById('editor-inline-msg');
+            if (!file) return;
+
+            try {
+                const compressed = await compressImageToSquareBase64(file, 160, 0.72);
+                currentUploadedBase64 = compressed;
+                const emojiInput = document.getElementById('editor-emoji-input');
+                if (emojiInput) emojiInput.value = '📷';
+                updateEditorImagePreview(currentUploadedBase64, '📷');
+                if (msgEl) msgEl.textContent = '';
+                playClickSound();
+            } catch (err) {
+                if (msgEl) msgEl.textContent = `⚠️ ${err.message || '圖片處理失敗'}`;
+            }
+        }
+
+        function handleEmojiInput(val) {
+            const clean = String(val || '').trim();
+            if (clean && clean !== '📷') {
+                currentUploadedBase64 = null;
+            }
+            updateEditorImagePreview(currentUploadedBase64, clean || '🌟');
+        }
+
+        function resetWordEditorForm() {
+            currentUploadedBase64 = null;
+            const idInput = document.getElementById('edit-item-id');
+            const titleEl = document.getElementById('editor-form-title');
+            const cancelBtn = document.getElementById('cancel-edit-btn');
+            const photoInput = document.getElementById('editor-photo-input');
+            const emojiInput = document.getElementById('editor-emoji-input');
+            const wordInput = document.getElementById('editor-target-word');
+            const d1 = document.getElementById('editor-dist-1');
+            const d2 = document.getElementById('editor-dist-2');
+            const d3 = document.getElementById('editor-dist-3');
+            const msgEl = document.getElementById('editor-inline-msg');
+
+            if (idInput) idInput.value = '';
+            if (titleEl) titleEl.innerHTML = '<span>➕</span> 新增學習目標（支援上傳本機照片與指定干擾項）';
+            if (cancelBtn) cancelBtn.classList.add('hidden');
+            if (photoInput) photoInput.value = '';
+            if (emojiInput) emojiInput.value = '🌟';
+            if (wordInput) wordInput.value = '';
+            if (d1) d1.value = '';
+            if (d2) d2.value = '';
+            if (d3) d3.value = '';
+            if (msgEl) msgEl.textContent = '';
+
+            updateEditorImagePreview(null, '🌟');
+        }
+
+        function editWordItem(itemId) {
+            const s = getActiveSettingsRef();
+            if (!Array.isArray(s.items)) return;
+            const item = s.items.find(i => i.id === itemId);
+            if (!item) return;
+
+            playClickSound();
+            currentUploadedBase64 = item.imageData || null;
+
+            const idInput = document.getElementById('edit-item-id');
+            const titleEl = document.getElementById('editor-form-title');
+            const cancelBtn = document.getElementById('cancel-edit-btn');
+            const emojiInput = document.getElementById('editor-emoji-input');
+            const wordInput = document.getElementById('editor-target-word');
+            const d1 = document.getElementById('editor-dist-1');
+            const d2 = document.getElementById('editor-dist-2');
+            const d3 = document.getElementById('editor-dist-3');
+            const msgEl = document.getElementById('editor-inline-msg');
+
+            if (idInput) idInput.value = item.id;
+            if (titleEl) titleEl.innerHTML = `<span>✏️</span> 編輯學習目標：「${item.word}」`;
+            if (cancelBtn) cancelBtn.classList.remove('hidden');
+            if (emojiInput) emojiInput.value = item.imageData ? '📷' : (item.emoji || '🌟');
+            if (wordInput) wordInput.value = item.word || '';
+
+            const dists = Array.isArray(item.distractors) ? item.distractors : [];
+            if (d1) d1.value = dists[0] || '';
+            if (d2) d2.value = dists[1] || '';
+            if (d3) d3.value = dists[2] || '';
+            if (msgEl) msgEl.textContent = '';
+
+            updateEditorImagePreview(currentUploadedBase64, item.emoji || '🌟');
+            const editorBox = document.getElementById('word-editor-box');
+            if (editorBox) editorBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function saveWordItemFromEditor() {
+            const s = getActiveSettingsRef();
+
+            const idInput = document.getElementById('edit-item-id');
+            const wordInput = document.getElementById('editor-target-word');
+            const emojiInput = document.getElementById('editor-emoji-input');
+            const d1 = document.getElementById('editor-dist-1');
+            const d2 = document.getElementById('editor-dist-2');
+            const d3 = document.getElementById('editor-dist-3');
+            const msgEl = document.getElementById('editor-inline-msg');
+
+            const targetWord = wordInput ? wordInput.value.trim() : '';
+            if (!targetWord) {
+                if (msgEl) msgEl.textContent = '⚠️ 請輸入學習目標文字（正確答案）！';
+                if (wordInput) wordInput.focus();
+                return;
+            }
+
+            const rawDists = [d1 ? d1.value.trim() : '', d2 ? d2.value.trim() : '', d3 ? d3.value.trim() : ''];
+            const cleanDists = [];
+            for (const d of rawDists) {
+                if (d && d !== targetWord && !cleanDists.includes(d)) {
+                    cleanDists.push(d);
+                }
+            }
+
+            const rawEmoji = emojiInput ? emojiInput.value.trim() : '';
+            const finalEmoji = currentUploadedBase64 ? '📷' : (rawEmoji || '🌟');
+            const editingId = idInput ? idInput.value.trim() : '';
+
+            const selectableFileIds = s.questionFiles.filter(f => f.id !== 'all').map(f => f.id);
+            const defaultAssignedFile = (s.activeFileId && s.activeFileId !== 'all')
+                ? s.activeFileId
+                : (selectableFileIds.includes('daily') ? 'daily' : (selectableFileIds[0] || 'daily'));
+
+            if (editingId) {
+                const idx = s.items.findIndex(i => i.id === editingId);
+                if (idx !== -1) {
+                    const existing = s.items[idx];
+                    const existingFiles = Array.isArray(existing.files) && existing.files.length > 0
+                        ? existing.files
+                        : [defaultAssignedFile];
+                    s.items[idx] = {
+                        ...existing,
+                        word: targetWord,
+                        single: targetWord.slice(0, 1),
+                        emoji: finalEmoji,
+                        imageData: currentUploadedBase64,
+                        files: existingFiles,
+                        distractors: cleanDists
+                    };
+                }
+            } else {
+                const newItem = {
+                    id: 'custom_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                    isCustom: true,
+                    emoji: finalEmoji,
+                    imageData: currentUploadedBase64,
+                    single: targetWord.slice(0, 1),
+                    word: targetWord,
+                    enWord: '',
+                    files: [defaultAssignedFile],
+                    distractors: cleanDists
+                };
+                s.items.unshift(newItem);
+            }
+
+            resetWordEditorForm();
+            populateQuestionFileSelectors();
+            renderWordBankList();
+            applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: true });
+        }
+
+        function populateQuestionFileSelectors() {
+            const s = getActiveSettingsRef();
+
+            const activeSelect = document.getElementById('setting-active-file-select');
+            const bankFilterSelect = document.getElementById('bank-list-file-filter');
+
+            if (activeSelect) {
+                activeSelect.innerHTML = '';
+                s.questionFiles.forEach(fileObj => {
+                    const opt = document.createElement('option');
+                    opt.value = fileObj.id;
+                    opt.textContent = fileObj.name;
+                    if (fileObj.id === s.activeFileId) {
+                        opt.selected = true;
+                    }
+                    activeSelect.appendChild(opt);
+                });
+            }
+
+            if (bankFilterSelect) {
+                const previousFilter = bankFilterSelect.value || 'all';
+                bankFilterSelect.innerHTML = '';
+                s.questionFiles.forEach(fileObj => {
+                    const opt = document.createElement('option');
+                    opt.value = fileObj.id;
+                    opt.textContent = fileObj.name;
+                    bankFilterSelect.appendChild(opt);
+                });
+                const validValues = s.questionFiles.map(f => f.id);
+                bankFilterSelect.value = validValues.includes(previousFilter) ? previousFilter : 'all';
+            }
+
+            updateActiveFileItemCountBadge();
+        }
+
+        function updateActiveFileItemCountBadge() {
+            const s = getActiveSettingsRef();
+            const badge = document.getElementById('setting-file-item-count');
+            if (!badge) return;
+            const items = Array.isArray(s.items) ? s.items : [];
+            const activeId = s.activeFileId || 'all';
+            const count = activeId === 'all'
+                ? items.length
+                : items.filter(item => Array.isArray(item.files) && item.files.includes(activeId)).length;
+            badge.textContent = `包含 ${count} 題`;
+        }
+
+        function selectActiveQuestionFile(fileId, playSound = true) {
+            const s = getActiveSettingsRef();
+            const exists = s.questionFiles.some(f => f.id === fileId);
+            s.activeFileId = exists ? fileId : 'all';
+
+            const activeSelect = document.getElementById('setting-active-file-select');
+            if (activeSelect && activeSelect.value !== s.activeFileId) {
+                activeSelect.value = s.activeFileId;
+            }
+
+            if (playSound) playClickSound();
+            updateActiveFileItemCountBadge();
+            applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: false });
+        }
+
+        function createQuestionFile() {
+            const s = getActiveSettingsRef();
+
+            const input = document.getElementById('new-question-file-name');
+            const msgEl = document.getElementById('file-manager-inline-msg');
+            const rawName = input ? input.value.trim() : '';
+
+            if (!rawName) {
+                if (msgEl) msgEl.textContent = '⚠️ 請先輸入新 File 的名稱。';
+                if (input) input.focus();
+                return;
+            }
+
+            const duplicated = s.questionFiles.some(f => f.name === rawName);
+            if (duplicated) {
+                if (msgEl) msgEl.textContent = `⚠️ 已存在名為「${rawName}」的 File。`;
+                return;
+            }
+
+            const newFileId = 'file_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+            s.questionFiles.push({
+                id: newFileId,
+                name: rawName,
+                isSystem: false
+            });
+            s.activeFileId = newFileId;
+
+            if (input) input.value = '';
+            if (msgEl) {
+                msgEl.textContent = '';
+            }
+
+            populateQuestionFileSelectors();
+            const bankFilterSelect = document.getElementById('bank-list-file-filter');
+            if (bankFilterSelect) bankFilterSelect.value = newFileId;
+            renderWordBankList();
+            applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: true });
+        }
+
+        function renameSelectedBankFile() {
+            const s = getActiveSettingsRef();
+
+            const bankFilterSelect = document.getElementById('bank-list-file-filter');
+            const input = document.getElementById('new-question-file-name');
+            const msgEl = document.getElementById('file-manager-inline-msg');
+            const targetId = bankFilterSelect ? bankFilterSelect.value : 'all';
+
+            if (!targetId || targetId === 'all') {
+                if (msgEl) msgEl.textContent = '⚠️ 「全部題目」無法重新命名，請先在「檢視列表」選擇特定 File。';
+                return;
+            }
+
+            const fileObj = s.questionFiles.find(f => f.id === targetId);
+            if (!fileObj) return;
+
+            const nextName = input ? input.value.trim() : '';
+            if (!nextName) {
+                if (msgEl) msgEl.textContent = '⚠️ 請在上方輸入框輸入新的 File 名稱後再按「重新命名」。';
+                if (input) input.focus();
+                return;
+            }
+
+            const duplicateOther = s.questionFiles.some(f => f.id !== targetId && f.name === nextName);
+            if (duplicateOther) {
+                if (msgEl) msgEl.textContent = `⚠️ 已有其他 File 使用「${nextName}」名稱。`;
+                return;
+            }
+
+            fileObj.name = nextName;
+            if (input) input.value = '';
+            if (msgEl) msgEl.textContent = '';
+
+            playClickSound();
+            populateQuestionFileSelectors();
+            if (bankFilterSelect) bankFilterSelect.value = targetId;
+            renderWordBankList();
+            applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: false });
+        }
+
+        function deleteSelectedBankFile() {
+            const s = getActiveSettingsRef();
+
+            const bankFilterSelect = document.getElementById('bank-list-file-filter');
+            const msgEl = document.getElementById('file-manager-inline-msg');
+            const targetId = bankFilterSelect ? bankFilterSelect.value : 'all';
+
+            if (!targetId || targetId === 'all') {
+                if (msgEl) msgEl.textContent = '⚠️ 請先在「檢視列表」選擇要刪除的自訂 File。';
+                return;
+            }
+
+            const fileObj = s.questionFiles.find(f => f.id === targetId);
+            if (!fileObj || fileObj.isSystem) {
+                if (msgEl) msgEl.textContent = '⚠️ 系統預設項目無法刪除。';
+                return;
+            }
+
+            s.questionFiles = s.questionFiles.filter(f => f.id !== targetId);
+            const remainingCustomIds = s.questionFiles.filter(f => f.id !== 'all').map(f => f.id);
+            const fallbackId = remainingCustomIds.includes('daily')
+                ? 'daily'
+                : (remainingCustomIds[0] || 'daily');
+
+            if (remainingCustomIds.length === 0) {
+                s.questionFiles.push({ id: 'daily', name: '日常物品', isSystem: false });
+            }
+
+            s.items = s.items.map(item => {
+                const nextFiles = Array.isArray(item.files) ? item.files.filter(fid => fid !== targetId) : [];
+                return {
+                    ...item,
+                    files: nextFiles.length > 0 ? nextFiles : [fallbackId]
+                };
+            });
+
+            if (s.activeFileId === targetId) {
+                s.activeFileId = 'all';
+            }
+
+            if (msgEl) msgEl.textContent = '';
+            playClickSound();
+            populateQuestionFileSelectors();
+            if (bankFilterSelect) bankFilterSelect.value = 'all';
+            renderWordBankList();
+            applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: false });
+        }
+
+        function toggleItemInQuestionFile(itemId, fileId, isChecked) {
+            const s = getActiveSettingsRef();
+            if (!Array.isArray(s.items)) return;
+            const item = s.items.find(i => i.id === itemId);
+            if (!item) return;
+
+            const msgEl = document.getElementById('file-manager-inline-msg');
+            const currentFiles = Array.isArray(item.files) ? [...item.files] : [];
+
+            if (isChecked) {
+                if (!currentFiles.includes(fileId)) {
+                    currentFiles.push(fileId);
+                }
+            } else {
+                const filtered = currentFiles.filter(fid => fid !== fileId);
+                if (filtered.length === 0) {
+                    if (msgEl) msgEl.textContent = '⚠️ 每道題目至少需要保留在一個 File 中。';
+                    renderWordBankList();
+                    return;
+                }
+                item.files = filtered;
+            }
+
+            if (isChecked) {
+                item.files = currentFiles;
+            }
+
+            if (msgEl) msgEl.textContent = '';
+            playClickSound();
+            updateActiveFileItemCountBadge();
+            renderWordBankList();
+            applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: false });
+        }
+
+        function deleteWordItem(itemId) {
+            const s = getActiveSettingsRef();
+            if (!Array.isArray(s.items)) return;
+            if (s.items.length <= 1) {
+                const msgEl = document.getElementById('file-manager-inline-msg');
+                if (msgEl) msgEl.textContent = '⚠️ 題庫至少需要保留 1 道題目。';
+                return;
+            }
+
+            playClickSound();
+            s.items = s.items.filter(item => item.id !== itemId);
+
+            const editIdInput = document.getElementById('edit-item-id');
+            if (editIdInput && editIdInput.value === itemId) {
+                resetWordEditorForm();
+            }
+
+            updateActiveFileItemCountBadge();
+            renderWordBankList();
+            applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: false });
+        }
+
+        function renderWordBankList() {
+            const s = getActiveSettingsRef();
+            const listContainer = document.getElementById('word-bank-list');
+            const filterSelect = document.getElementById('bank-list-file-filter');
+            if (!listContainer || !s) return;
+
+            const filterFileId = filterSelect ? filterSelect.value : 'all';
+            const selectableFiles = s.questionFiles.filter(f => f.id !== 'all');
+
+            const filteredItems = filterFileId === 'all'
+                ? s.items
+                : s.items.filter(item => Array.isArray(item.files) && item.files.includes(filterFileId));
+
+            listContainer.innerHTML = '';
+            if (filteredItems.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="p-5 rounded-2xl bg-slate-50 border-2 border-dashed border-slate-200 text-center text-sm font-bold text-slate-500">
+                        此 File 目前尚無題目，可在上方新增題目或於「全部題目」勾選加入此 File。
+                    </div>
+                `;
+                return;
+            }
+
+            filteredItems.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'p-3 rounded-2xl bg-white border-2 border-slate-200 hover:border-sky-300 transition-colors flex flex-col gap-2.5 shadow-sm';
+
+                const topRow = document.createElement('div');
+                topRow.className = 'flex items-center justify-between gap-3';
+
+                const leftInfo = document.createElement('div');
+                leftInfo.className = 'flex items-center gap-3 min-w-0';
+
+                const thumbBox = document.createElement('div');
+                thumbBox.className = 'w-12 h-12 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center overflow-hidden flex-shrink-0';
+                if (item.imageData) {
+                    thumbBox.innerHTML = `<img src="${item.imageData}" alt="" class="w-full h-full object-cover">`;
+                } else {
+                    thumbBox.innerHTML = `<span class="text-2xl select-none">${item.emoji || '🌟'}</span>`;
+                }
+
+                const textMeta = document.createElement('div');
+                textMeta.className = 'min-w-0';
+                const tagBadge = item.isCustom
+                    ? '<span class="text-[10px] font-black bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">自訂</span>'
+                    : '<span class="text-[10px] font-black bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">內建</span>';
+
+                const distsText = (Array.isArray(item.distractors) && item.distractors.length > 0)
+                    ? `干擾項：${item.distractors.join('、')}`
+                    : '干擾項：自動隨機補齊';
+
+                textMeta.innerHTML = `
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-black text-base text-slate-800">${item.word}</span>
+                        ${tagBadge}
+                    </div>
+                    <div class="text-xs text-slate-500 truncate">${distsText}</div>
+                `;
+
+                leftInfo.appendChild(thumbBox);
+                leftInfo.appendChild(textMeta);
+
+                const actionBtns = document.createElement('div');
+                actionBtns.className = 'flex items-center gap-1.5 flex-shrink-0';
+
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'bg-sky-100 hover:bg-sky-200 text-sky-800 font-black text-xs px-3 py-1.5 rounded-xl cursor-pointer';
+                editBtn.textContent = '✏️ 編輯';
+                editBtn.onclick = () => editWordItem(item.id);
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'bg-rose-50 hover:bg-rose-100 text-rose-600 font-black text-xs px-2.5 py-1.5 rounded-xl cursor-pointer';
+                delBtn.textContent = '🗑️';
+                delBtn.title = '刪除此題目';
+                delBtn.onclick = () => deleteWordItem(item.id);
+
+                actionBtns.appendChild(editBtn);
+                actionBtns.appendChild(delBtn);
+
+                topRow.appendChild(leftInfo);
+                topRow.appendChild(actionBtns);
+
+                const fileAssignRow = document.createElement('div');
+                fileAssignRow.className = 'flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100';
+                const assignLabel = document.createElement('span');
+                assignLabel.className = 'text-[11px] font-black text-teal-800';
+                assignLabel.textContent = '所屬 File：';
+                fileAssignRow.appendChild(assignLabel);
+
+                const itemFiles = Array.isArray(item.files) ? item.files : [];
+                selectableFiles.forEach(fileObj => {
+                    const checked = itemFiles.includes(fileObj.id);
+                    const chipLabel = document.createElement('label');
+                    chipLabel.className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                        checked
+                            ? 'bg-teal-100 text-teal-900 border-teal-400'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`;
+
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.checked = checked;
+                    checkbox.className = 'accent-teal-600 cursor-pointer';
+                    checkbox.onchange = (e) => toggleItemInQuestionFile(item.id, fileObj.id, e.target.checked);
+
+                    const span = document.createElement('span');
+                    span.textContent = fileObj.name;
+
+                    chipLabel.appendChild(checkbox);
+                    chipLabel.appendChild(span);
+                    fileAssignRow.appendChild(chipLabel);
+                });
+
+                row.appendChild(topRow);
+                row.appendChild(fileAssignRow);
+                listContainer.appendChild(row);
+            });
+        }
+
+        function updateStorageUsageIndicator() {
+            const targetEl = document.getElementById('storage-usage-text');
+            const tokenTargetEl = document.getElementById('token-storage-usage-text');
+            const rewardTargetEl = document.getElementById('reward-storage-usage-text');
+            try {
+                const payload = JSON.stringify(getActiveSettingsRef());
+                const bytes = new Blob([payload]).size;
+                const kb = (bytes / 1024).toFixed(1);
+                const maxKb = 5120;
+                const pct = Math.min(100, Math.round((bytes / (maxKb * 1024)) * 100));
+                const text = `${kb} KB / ~5 MB (${pct}%)`;
+                if (targetEl) targetEl.textContent = text;
+                if (tokenTargetEl) tokenTargetEl.textContent = text;
+                if (rewardTargetEl) rewardTargetEl.textContent = text;
+            } catch (e) {
+                if (targetEl) targetEl.textContent = '無法估算';
+                if (tokenTargetEl) tokenTargetEl.textContent = '無法估算';
+                if (rewardTargetEl) rewardTargetEl.textContent = '無法估算';
+            }
+        }
+
+        function applyAndSaveAllSettings() {
+            const s = getActiveSettingsRef();
+            syncPromptInputsToState();
+
+            const activeSelect = document.getElementById('setting-active-file-select');
+            if (activeSelect && activeSelect.value) {
+                s.activeFileId = activeSelect.value;
+            }
+
+            applyAndPersistAll({
+                regenerateQuestion: true,
+                refreshModal: true,
+                playFeedbackSound: true
+            });
+            setModalVisibility('settings-modal', false);
+        }
+
+        function resetAllSettingsToDefault() {
+            playClickSound();
+            const resetCopy = JSON.parse(JSON.stringify(defaultSettings));
+            normalizeQuestionFilesAndItems(resetCopy);
+            appSettings = resetCopy;
+            gameState.settings = resetCopy;
+            selectedTokenSlotIndex = 0;
+            selectedRewardSlotIndex = 0;
+
+            resetWordEditorForm();
+            applyAndPersistAll({
+                regenerateQuestion: true,
+                refreshModal: true,
+                playFeedbackSound: false
+            });
+        }
+
+        /**
+         * ==========================================
+         * 7. 事件委派與安全啟動入口
+         * ==========================================
+         */
+        let eventDelegationBound = false;
+
+        function bindResilientEventDelegation() {
+            if (eventDelegationBound) return;
+            eventDelegationBound = true;
+
+            document.addEventListener('click', (event) => {
+                try {
+                    const target = event.target ? event.target.closest('button, [data-action]') : null;
+                    if (!target) return;
+
+                    const action = target.getAttribute('data-action');
+                    if (!action) return;
+
+                    if (action === 'open-stickers') openStickerModal();
+                    else if (action === 'close-stickers') closeStickerModal();
+                    else if (action === 'open-settings') openSettingsModal();
+                    else if (action === 'close-settings') closeSettingsModal();
+                    else if (action === 'close-unlock') closeUnlockModal();
+                } catch (err) {
+                    console.warn('事件委派處理時發生錯誤:', err);
+                }
+            });
+
+            // 點擊彈出視窗半透明背景時亦可安全關閉
+            ['sticker-modal', 'settings-modal'].forEach(modalId => {
+                const modalEl = document.getElementById(modalId);
+                if (!modalEl) return;
+                modalEl.addEventListener('click', (e) => {
+                    if (e.target === modalEl) {
+                        if (modalId === 'sticker-modal') closeStickerModal();
+                        else if (modalId === 'settings-modal') closeSettingsModal();
+                    }
+                });
+            });
+        }
+
+        function bootGame() {
+            setModalVisibility('sticker-modal', false);
+            setModalVisibility('unlock-modal', false);
+            setModalVisibility('settings-modal', false);
+            const flyOverlay = document.getElementById('token-fly-overlay');
+            if (flyOverlay) {
+                flyOverlay.classList.add('hidden');
+                flyOverlay.style.pointerEvents = 'none';
+            }
+
+            bindResilientEventDelegation();
+
+            try {
+                if ('speechSynthesis' in window) {
+                    window.speechSynthesis.getVoices();
+                    window.speechSynthesis.onvoiceschanged = () => {
+                        window.speechSynthesis.getVoices();
+                    };
+                }
+            } catch (e) {}
+
+            try {
+                loadAllData();
+                applyAndPersistAll({ regenerateQuestion: true, refreshModal: false, playFeedbackSound: false });
+            } catch (err) {
+                console.warn('啟動資料載入發生例外，啟用安全預設狀態:', err);
+                appSettings = JSON.parse(JSON.stringify(defaultSettings));
+                normalizeQuestionFilesAndItems(appSettings);
+                gameState.settings = appSettings;
+                syncLanguageButtonsUI();
+                updateStatsUI();
+                generateNextQuestion();
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootGame);
+        } else {
+            bootGame();
+        }
+    </script>
+</body>
+</html>
